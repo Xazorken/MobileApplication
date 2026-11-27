@@ -1,0 +1,20 @@
+{
+    "logs": [
+        {
+            "outputFile": "com.tokobangunan.buildcraft.app-mergeDebugResources-67:/values-v22/values-v22.xml",
+            "map": [
+                {
+                    "source": "C:\\Users\\Kristianto\\.gradle\\caches\\transforms-4\\01a9aebb87af8ceb1af6e5ffbcc61c3b\\transformed\\appcompat-1.6.1\\res\\values-v22\\values-v22.xml",
+                    "from": {
+                        "startLines": "2,3,4,9",
+                        "startColumns": "4,4,4,4",
+                        "startOffsets": "55,130,217,487",
+                        "endLines": "2,3,8,13",
+                        "endColumns": "74,86,12,12",
+                        "endOffsets": "125,212,482,764"
+                    }
+                }
+            ]
+        }
+    ]
+}

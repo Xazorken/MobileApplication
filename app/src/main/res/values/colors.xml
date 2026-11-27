@@ -1,0 +1,11 @@
+<resources>
+    <color name="primary_amber">#FFB703</color>
+    <color name="primary_dark">#FB8500</color>
+    <color name="secondary_navy">#0F172A</color>
+    <color name="slate_dark">#1E293B</color>
+    <color name="slate_light">#334155</color>
+    <color name="background_light">#F8F9FA</color>
+    <color name="surface_card">#FFFFFF</color>
+    <color name="accent_teal">#06D6A0</color>
+    <color name="danger_red">#EF476F</color>
+</resources>
