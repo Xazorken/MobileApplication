@@ -109,12 +109,23 @@ fun AppNavigation(
                                         .background(if (selected) accentOrange else Color.Transparent)
                                         .clickable {
                                             if (currentRoute != screen.route) {
-                                                navController.navigate(screen.route) {
-                                                    popUpTo(navController.graph.findStartDestination().id) {
-                                                        saveState = true
+                                                if (screen.route == Screen.Home.route) {
+                                                    // Kembali ke Beranda: pop back stack langsung ke Home
+                                                    val popped = navController.popBackStack(Screen.Home.route, inclusive = false)
+                                                    if (!popped) {
+                                                        navController.navigate(Screen.Home.route) {
+                                                            popUpTo(Screen.Home.route) { inclusive = false }
+                                                            launchSingleTop = true
+                                                        }
                                                     }
-                                                    launchSingleTop = true
-                                                    restoreState = true
+                                                } else {
+                                                    navController.navigate(screen.route) {
+                                                        popUpTo(Screen.Home.route) {
+                                                            saveState = true
+                                                        }
+                                                        launchSingleTop = true
+                                                        restoreState = true
+                                                    }
                                                 }
                                             }
                                         }
@@ -184,15 +195,27 @@ fun AppNavigation(
                         navController.navigate(Screen.Cart.route)
                     },
                     onOpenAccount = {
-                        navController.navigate(Screen.Account.route)
+                        navController.navigate(Screen.Account.route) {
+                            popUpTo(Screen.Home.route) { saveState = true }
+                            launchSingleTop = true
+                            restoreState = true
+                        }
                     },
                     onSearchSubmit = { query ->
                         catalogViewModel.onSearchQueryChanged(query)
-                        navController.navigate(Screen.Catalog.route)
+                        navController.navigate(Screen.Catalog.route) {
+                            popUpTo(Screen.Home.route) { saveState = true }
+                            launchSingleTop = true
+                            restoreState = true
+                        }
                     },
                     onCategorySelected = { category ->
                         catalogViewModel.onCategorySelected(category)
-                        navController.navigate(Screen.Catalog.route)
+                        navController.navigate(Screen.Catalog.route) {
+                            popUpTo(Screen.Home.route) { saveState = true }
+                            launchSingleTop = true
+                            restoreState = true
+                        }
                     }
                 )
             }
@@ -208,6 +231,9 @@ fun AppNavigation(
                     onOpenEstimator = { product ->
                         estimatorViewModel.selectProduct(product)
                         navController.navigate(Screen.Estimator.route)
+                    },
+                    onBack = {
+                        navController.popBackStack(Screen.Home.route, inclusive = false)
                     }
                 )
             }
@@ -231,6 +257,9 @@ fun AppNavigation(
                     onAddProjectToCart = { project, product ->
                         cartViewModel.addToCart(product, project.unitsRequired, "Proyek: ${project.projectName} - ${project.roomName}")
                         navController.navigate(Screen.Cart.route)
+                    },
+                    onBack = {
+                        navController.popBackStack(Screen.Home.route, inclusive = false)
                     }
                 )
             }
@@ -242,7 +271,10 @@ fun AppNavigation(
                     onNavigateToCart = { navController.navigate(Screen.Cart.route) },
                     onNavigateToProjects = { navController.navigate(Screen.Projects.route) },
                     onNavigateToEstimator = { navController.navigate(Screen.Estimator.route) },
-                    onNavigateToScanner = { navController.navigate(Screen.Scanner.route) }
+                    onNavigateToScanner = { navController.navigate(Screen.Scanner.route) },
+                    onBack = {
+                        navController.popBackStack(Screen.Home.route, inclusive = false)
+                    }
                 )
             }
 

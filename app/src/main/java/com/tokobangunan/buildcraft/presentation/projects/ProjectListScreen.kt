@@ -19,6 +19,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AddShoppingCart
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.FolderOpen
@@ -54,7 +55,8 @@ import java.util.Locale
 @Composable
 fun ProjectListScreen(
     viewModel: ProjectViewModel,
-    onAddProjectToCart: (ProjectEntity, Product) -> Unit
+    onAddProjectToCart: (ProjectEntity, Product) -> Unit,
+    onBack: () -> Unit = {}
 ) {
     val projects by viewModel.projects.collectAsState()
     val currencyFormatter = NumberFormat.getCurrencyInstance(Locale("id", "ID"))
@@ -82,18 +84,34 @@ fun ProjectListScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column {
-                        Text(
-                            text = "Proyekku",
-                            fontSize = 20.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White
-                        )
-                        Text(
-                            text = "Kelola estimasi renovasi & denah ruangan",
-                            fontSize = 12.sp,
-                            color = Color(0xFF94A3B8)
-                        )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        IconButton(
+                            onClick = onBack,
+                            modifier = Modifier.size(36.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = "Kembali ke Beranda",
+                                tint = Color.White
+                            )
+                        }
+
+                        Column {
+                            Text(
+                                text = "Proyekku",
+                                fontSize = 20.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White
+                            )
+                            Text(
+                                text = "Kelola estimasi renovasi & denah ruangan",
+                                fontSize = 12.sp,
+                                color = Color(0xFF94A3B8)
+                            )
+                        }
                     }
 
                     Box(
