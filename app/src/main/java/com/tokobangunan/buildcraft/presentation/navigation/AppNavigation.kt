@@ -6,7 +6,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -51,7 +53,6 @@ import com.tokobangunan.buildcraft.presentation.scanner.ScannerViewModel
 import com.tokobangunan.buildcraft.presentation.theme.AmberDark
 import com.tokobangunan.buildcraft.presentation.theme.AmberPrimary
 import com.tokobangunan.buildcraft.presentation.theme.NavyBackground
-import com.tokobangunan.buildcraft.presentation.theme.SlateCard
 
 @Composable
 fun AppNavigation(
@@ -76,19 +77,20 @@ fun AppNavigation(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 20.dp, vertical = 14.dp),
+                        .navigationBarsPadding()
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
                     contentAlignment = Alignment.Center
                 ) {
+                    // Frosted Glassmorphism Floating Bottom Bar
                     Surface(
                         modifier = Modifier.wrapContentWidth(),
                         shape = RoundedCornerShape(50.dp),
-                        color = Color.Transparent, // 100% invisible background
-                        border = BorderStroke(1.5.dp, Color.White.copy(alpha = 0.4f)),
-                        shadowElevation = 8.dp
+                        color = Color(0xEE0F172A), // Translucent frosted dark navy (blur-friendly)
+                        border = BorderStroke(1.dp, Color(0x40FFFFFF)), // Thin luminous frosted rim
+                        shadowElevation = 12.dp
                     ) {
                         Row(
                             modifier = Modifier
-                                .background(Color.Transparent)
                                 .padding(horizontal = 6.dp, vertical = 6.dp),
                             horizontalArrangement = Arrangement.spacedBy(4.dp),
                             verticalAlignment = Alignment.CenterVertically
@@ -110,10 +112,10 @@ fun AppNavigation(
                                                 }
                                             }
                                         }
-                                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                                        .padding(horizontal = 14.dp, vertical = 8.dp),
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    val tint = if (selected) NavyBackground else Color(0xFF94A3B8)
+                                    val tint = if (selected) NavyBackground else Color(0xFFCBD5E1)
                                     if (screen == Screen.Cart && cartCount > 0) {
                                         BadgedBox(
                                             badge = {
@@ -134,11 +136,11 @@ fun AppNavigation(
                 }
             }
         }
-    ) { innerPadding ->
+    ) { _ ->
         NavHost(
             navController = navController,
             startDestination = Screen.Catalog.route,
-            modifier = Modifier.padding(innerPadding)
+            modifier = Modifier.fillMaxSize()
         ) {
             composable(Screen.Catalog.route) {
                 CatalogScreen(

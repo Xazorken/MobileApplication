@@ -1,14 +1,14 @@
 package com.tokobangunan.buildcraft.data.local
 
 import com.tokobangunan.buildcraft.data.model.Category
+import com.tokobangunan.buildcraft.data.model.FurnitureItem
 import com.tokobangunan.buildcraft.data.model.Product
 import com.tokobangunan.buildcraft.data.model.RoomType
 import com.tokobangunan.buildcraft.data.model.SurfaceType
 
 /**
- * Dataset katalog produk awal (Realistic Building Materials & Paint Catalog).
- * Berisi produk cat dan keramik populer di Indonesia lengkap dengan barcode EAN-13,
- * hex color untuk rendering visual AR, dimensi keping, dan daya sebar.
+ * Dataset katalog produk awal (Realistic Building Materials, Paints, & IKEA Furniture Sample Dataset).
+ * Bagian furniture diadaptasi langsung dari dataset Kaggle: votiakov/ikea-products-sample.
  */
 object SeedData {
     val initialProducts: List<Product> = listOf(
@@ -91,7 +91,7 @@ object SeedData {
             barcode = "899275301042",
             description = "Keramik motif parket kayu jati hangat natural dengan guratan serat kayu 3D. Tampilan kayu asli dengan kemudahan perawatan keramik.",
             finishType = "Matte",
-            suitableRooms = listOf(RoomType.KAMAR_TIDUR, RoomType.RUANG_TAMU)
+            suitableRooms = listOf(RoomType.KAMAR_TIDUR, RoomType.RUANG_TAMU, RoomType.RUANG_KERJA)
         ),
 
         // === KERAMIK DINDING ===
@@ -145,14 +145,14 @@ object SeedData {
             surfaceType = SurfaceType.DINDING,
             price = 135000.0,
             unitLabel = "Galon 5kg",
-            coveragePerUnit = 45.0, // Daya sebar 9-11 m2/kg untuk 1 lapis = ~45 m2/galon
+            coveragePerUnit = 45.0,
             colorHex = "#F8F9FA",
             texturePattern = "Smooth Matte",
             stock = 140,
             barcode = "899275302018",
             description = "Cat dinding interior formula Chroma Brite Technology menghadirkan warna putih salju terang bersinar, daya tutup tinggi dan minim bau.",
             finishType = "Matt",
-            suitableRooms = listOf(RoomType.RUANG_TAMU, RoomType.KAMAR_TIDUR, RoomType.DAPUR)
+            suitableRooms = listOf(RoomType.RUANG_TAMU, RoomType.KAMAR_TIDUR, RoomType.DAPUR, RoomType.RUANG_KERJA)
         ),
         Product(
             id = "CAT-102",
@@ -162,14 +162,14 @@ object SeedData {
             surfaceType = SurfaceType.DINDING,
             price = 210000.0,
             unitLabel = "Galon 2.5L",
-            coveragePerUnit = 25.0, // 10-12 m2 per liter 1 lapis
+            coveragePerUnit = 25.0,
             colorHex = "#1D3557",
             texturePattern = "Satin Luxury",
             stock = 45,
             barcode = "899275302025",
             description = "Cat interior premium anti noda dengan Stain Guard Technology. Noda kopi, saus, krayon dapat dibersihkan hanya dengan lap basah.",
             finishType = "Low Sheen Satin",
-            suitableRooms = listOf(RoomType.RUANG_TAMU, RoomType.KAMAR_TIDUR)
+            suitableRooms = listOf(RoomType.RUANG_TAMU, RoomType.KAMAR_TIDUR, RoomType.RUANG_KERJA)
         ),
         Product(
             id = "CAT-103",
@@ -251,7 +251,7 @@ object SeedData {
             surfaceType = SurfaceType.LANTAI,
             price = 18000.0,
             unitLabel = "Bungkus 1kg",
-            coveragePerUnit = 4.0, // ~4 m2 per 1kg untuk keramik 60x60
+            coveragePerUnit = 4.0,
             colorHex = "#F5F5F5",
             texturePattern = "Grout",
             stock = 250,
@@ -268,7 +268,7 @@ object SeedData {
             surfaceType = SurfaceType.LANTAI,
             price = 95000.0,
             unitLabel = "Sak 25kg",
-            coveragePerUnit = 5.0, // ~5 m2 per sak 25kg
+            coveragePerUnit = 5.0,
             colorHex = "#A0A0A0",
             texturePattern = "Adhesive",
             stock = 180,
@@ -276,6 +276,401 @@ object SeedData {
             description = "Mortar instan perekat keramik tebal 3mm, daya rekat tinggi mencegah keramik terangkat (popping).",
             finishType = "Mortar",
             suitableRooms = listOf(RoomType.SEMUA)
+        )
+    )
+
+    // =========================================================================
+    // DATASET REKOMENDASI PERABOTAN IKEA (Kaggle: votiakov/ikea-products-sample)
+    // =========================================================================
+    val initialFurniture: List<FurnitureItem> = listOf(
+        // === RUANG TAMU (LIVING ROOM) ===
+        FurnitureItem(
+            id = "IKEA-LR-001",
+            articleNumber = "802.758.87",
+            name = "STRANDMON",
+            type = "Wing chair (Kursi Berlengan)",
+            roomCategory = RoomType.RUANG_TAMU,
+            price = 3495000.0,
+            widthCm = 82,
+            depthCm = 96,
+            heightCm = 101,
+            measurementsRaw = "82x96x101 cm",
+            color = "Nordvalla dark grey",
+            colorHex = "#373A3C",
+            material = "Kain poliester tebal, rangka kayu solid",
+            rating = 4.8,
+            reviewCount = 428,
+            description = "Kursi berlengan klasik dengan sandaran tinggi yang nyaman untuk membaca santai di ruang tamu keluarga."
+        ),
+        FurnitureItem(
+            id = "IKEA-LR-002",
+            articleNumber = "202.758.14",
+            name = "KALLAX",
+            type = "Shelving unit (Unit Rak Serbaguna)",
+            roomCategory = RoomType.RUANG_TAMU,
+            price = 1299000.0,
+            widthCm = 77,
+            depthCm = 39,
+            heightCm = 147,
+            measurementsRaw = "77x39x147 cm",
+            color = "White (Putih)",
+            colorHex = "#F8F9FA",
+            material = "Particleboard, Fibreboard, Paper foil",
+            rating = 4.7,
+            reviewCount = 612,
+            description = "Rak partisi multifungsi 2x4 kotak untuk pajangan dekorasi, buku, atau pemisah ruangan yang fleksibel."
+        ),
+        FurnitureItem(
+            id = "IKEA-LR-003",
+            articleNumber = "901.984.12",
+            name = "LACK",
+            type = "Coffee table (Meja Kopi)",
+            roomCategory = RoomType.RUANG_TAMU,
+            price = 399000.0,
+            widthCm = 90,
+            depthCm = 55,
+            heightCm = 45,
+            measurementsRaw = "90x55x45 cm",
+            color = "White / Wood effect",
+            colorHex = "#EDE8DF",
+            material = "Particleboard, Honeycomb paper filling",
+            rating = 4.6,
+            reviewCount = 890,
+            description = "Meja kopi minimalis ringan dengan rak ambalan bawah untuk majalah dan remot TV."
+        ),
+        FurnitureItem(
+            id = "IKEA-LR-004",
+            articleNumber = "503.411.39",
+            name = "FRIHETEN",
+            type = "Corner sofa-bed (Sofa Sudut Tempat Tidur)",
+            roomCategory = RoomType.RUANG_TAMU,
+            price = 7995000.0,
+            widthCm = 230,
+            depthCm = 151,
+            heightCm = 66,
+            measurementsRaw = "230x151x66 cm",
+            color = "Skiftebo dark grey",
+            colorHex = "#2E3033",
+            material = "Busa poliuretana elastis, rangka kayu pinus",
+            rating = 4.7,
+            reviewCount = 530,
+            description = "Sofa sudut L modern yang dapat dibuka menjadi tempat tidur luas dengan kompartemen penyimpanan selimut di bawahnya."
+        ),
+        FurnitureItem(
+            id = "IKEA-LR-005",
+            articleNumber = "002.638.50",
+            name = "BILLY",
+            type = "Bookcase (Lemari Buku)",
+            roomCategory = RoomType.RUANG_TAMU,
+            price = 999000.0,
+            widthCm = 80,
+            depthCm = 28,
+            heightCm = 202,
+            measurementsRaw = "80x28x202 cm",
+            color = "White (Putih Bersih)",
+            colorHex = "#FFFFFF",
+            material = "Particleboard lapis melamin foil",
+            rating = 4.9,
+            reviewCount = 1205,
+            description = "Lemari buku paling ikonik di dunia. Rak dapat diatur ketinggiannya sesuai kebutuhan koleksi dan hiasan rumah."
+        ),
+        FurnitureItem(
+            id = "IKEA-LR-006",
+            articleNumber = "703.882.40",
+            name = "BESTÅ",
+            type = "TV bench with doors (Meja TV Minimalis)",
+            roomCategory = RoomType.RUANG_TAMU,
+            price = 215000.0,
+            widthCm = 120,
+            depthCm = 42,
+            heightCm = 38,
+            measurementsRaw = "120x42x38 cm",
+            color = "White/Lappviken",
+            colorHex = "#F4F4F4",
+            material = "Particleboard, Honeycomb paper, Foil",
+            rating = 4.6,
+            reviewCount = 310,
+            description = "Meja konsol TV bersih dengan lubang kabel rapi dan pintu soft-closing penutup decoder konsol game."
+        ),
+
+        // === KAMAR TIDUR (BEDROOM) ===
+        FurnitureItem(
+            id = "IKEA-BD-001",
+            articleNumber = "002.774.42",
+            name = "MALM",
+            type = "Bed frame high + 2 storage (Rangka Tempat Tidur)",
+            roomCategory = RoomType.KAMAR_TIDUR,
+            price = 4999000.0,
+            widthCm = 160,
+            depthCm = 200,
+            heightCm = 100,
+            measurementsRaw = "160x200x100 cm",
+            color = "White stain oak veneer",
+            colorHex = "#E4D5C7",
+            material = "Veneer kayu ek alami, particleboard kokoh",
+            rating = 4.8,
+            reviewCount = 740,
+            description = "Rangka kasur queen size dengan 2 laci geser beroda di bawah kasur untuk sprei dan bantal cadangan."
+        ),
+        FurnitureItem(
+            id = "IKEA-BD-002",
+            articleNumber = "903.186.00",
+            name = "HEMNES",
+            type = "Chest of 8 drawers (Laci Pakaian 8 Tingkat)",
+            roomCategory = RoomType.KAMAR_TIDUR,
+            price = 4495000.0,
+            widthCm = 160,
+            depthCm = 50,
+            heightCm = 96,
+            measurementsRaw = "160x50x96 cm",
+            color = "White stain solid pine",
+            colorHex = "#F7F5F0",
+            material = "Kayu pinus solid berkualitas tinggi",
+            rating = 4.8,
+            reviewCount = 520,
+            description = "Dresser lemari laci bergaya tradisional Skandinavia dari kayu pinus asli yang awet bertahun-tahun."
+        ),
+        FurnitureItem(
+            id = "IKEA-BD-003",
+            articleNumber = "404.004.78",
+            name = "BRIMNES",
+            type = "Wardrobe with 3 doors (Lemari Pakaian + Cermin)",
+            roomCategory = RoomType.KAMAR_TIDUR,
+            price = 2795000.0,
+            widthCm = 117,
+            depthCm = 50,
+            heightCm = 190,
+            measurementsRaw = "117x50x190 cm",
+            color = "White (Putih)",
+            colorHex = "#FAFAFA",
+            material = "Particleboard, Foil finishing, Glass mirror",
+            rating = 4.6,
+            reviewCount = 380,
+            description = "Lemari 3 pintu hemat ruang dengan pintu tengah berlapis cermin rias penuh dari atas ke bawah."
+        ),
+        FurnitureItem(
+            id = "IKEA-BD-004",
+            articleNumber = "803.658.04",
+            name = "SONGESAND",
+            type = "Bedside table (Nakas Samping Kasur)",
+            roomCategory = RoomType.KAMAR_TIDUR,
+            price = 699000.0,
+            widthCm = 42,
+            depthCm = 40,
+            heightCm = 55,
+            measurementsRaw = "42x40x55 cm",
+            color = "Brown classic",
+            colorHex = "#5C3A21",
+            material = "Particleboard, Paper foil, Plastic edging",
+            rating = 4.7,
+            reviewCount = 215,
+            description = "Meja nakas samping ranjang dengan 1 laci tertutup dan 1 rak terbuka untuk lampu tidur dan gelas air."
+        ),
+
+        // === DAPUR & RUANG MAKAN (KITCHEN & DINING) ===
+        FurnitureItem(
+            id = "IKEA-KT-001",
+            articleNumber = "703.408.07",
+            name = "EKEDALEN",
+            type = "Extendable dining table (Meja Makan Lipat)",
+            roomCategory = RoomType.DAPUR,
+            price = 3295000.0,
+            widthCm = 120,
+            depthCm = 80,
+            heightCm = 75,
+            measurementsRaw = "120/180x80x75 cm",
+            color = "Dark brown / White",
+            colorHex = "#3E2723",
+            material = "Veneer kayu ash solid, clear lacquer",
+            rating = 4.8,
+            reviewCount = 410,
+            description = "Meja makan fleksibel 4 orang yang mudah ditarik menjadi meja 6 orang ketika kedatangan tamu atau keluarga besar."
+        ),
+        FurnitureItem(
+            id = "IKEA-KT-002",
+            articleNumber = "701.032.50",
+            name = "INGOLF",
+            type = "Dining chair (Kursi Makan Kayu)",
+            roomCategory = RoomType.DAPUR,
+            price = 795000.0,
+            widthCm = 43,
+            depthCm = 53,
+            heightCm = 91,
+            measurementsRaw = "43x53x91 cm",
+            color = "White (Putih)",
+            colorHex = "#FDFEFE",
+            material = "Kayu karet solid tahan air & benturan",
+            rating = 4.7,
+            reviewCount = 670,
+            description = "Kursi makan bernuansa country cottage yang kokoh, pas dipadukan dengan meja makan kayu alami."
+        ),
+        FurnitureItem(
+            id = "IKEA-KT-003",
+            articleNumber = "202.718.92",
+            name = "RÅSKOG",
+            type = "Utility cart trolley (Troli Dapur Beroda)",
+            roomCategory = RoomType.DAPUR,
+            price = 699000.0,
+            widthCm = 35,
+            depthCm = 45,
+            heightCm = 77,
+            measurementsRaw = "35x45x77 cm",
+            color = "White / Dark grey",
+            colorHex = "#E5E7EB",
+            material = "Baja lapis serbuk epoksi anti karat",
+            rating = 4.9,
+            reviewCount = 1420,
+            description = "Troli besi 3 susun beroda putar 360 derajat untuk wadah bumbu, perlengkapan kopi, atau peralatan dapur."
+        ),
+        FurnitureItem(
+            id = "IKEA-KT-004",
+            articleNumber = "602.447.45",
+            name = "KNOXHULT",
+            type = "Kitchen base cabinet (Kabinet Bawah Dapur)",
+            roomCategory = RoomType.DAPUR,
+            price = 2490000.0,
+            widthCm = 120,
+            depthCm = 61,
+            heightCm = 91,
+            measurementsRaw = "120x61x91 cm",
+            color = "White (Putih Glossy)",
+            colorHex = "#F4F6F7",
+            material = "Melamine foil tahan kelembapan dapur",
+            rating = 4.5,
+            reviewCount = 180,
+            description = "Kabinet dapur modular lengkap dengan meja kerja laminasi anti gores dan 3 laci penyimpanan panci wajan."
+        ),
+
+        // === RUANG KERJA (HOME OFFICE) ===
+        FurnitureItem(
+            id = "IKEA-OF-001",
+            articleNumber = "802.130.74",
+            name = "MICKE",
+            type = "Desk with drawer (Meja Kerja Komputer)",
+            roomCategory = RoomType.RUANG_KERJA,
+            price = 1499000.0,
+            widthCm = 105,
+            depthCm = 50,
+            heightCm = 75,
+            measurementsRaw = "105x50x75 cm",
+            color = "White with cable port",
+            colorHex = "#FFFFFF",
+            material = "Particleboard, Steel legs with powder coating",
+            rating = 4.7,
+            reviewCount = 920,
+            description = "Meja belajar & kerja minimalis dengan stopkontak jalur kabel rapi di belakang dan laci dokumen penyimpanan laptop."
+        ),
+        FurnitureItem(
+            id = "IKEA-OF-002",
+            articleNumber = "702.611.50",
+            name = "MARKUS",
+            type = "Office chair (Kursi Kerja Ergonomis)",
+            roomCategory = RoomType.RUANG_KERJA,
+            price = 2795000.0,
+            widthCm = 62,
+            depthCm = 60,
+            heightCm = 140,
+            measurementsRaw = "62x60x140 cm",
+            color = "Vissle dark grey",
+            colorHex = "#333538",
+            material = "Jaring mesh breathable, roda pengaman otomatis",
+            rating = 4.8,
+            reviewCount = 850,
+            description = "Kursi kerja standar kantor profesional dengan penopang punggung lumbal dan mekanisme ayun relaksasi saat bekerja lama."
+        ),
+        FurnitureItem(
+            id = "IKEA-OF-003",
+            articleNumber = "101.928.24",
+            name = "ALEX",
+            type = "Drawer unit on casters (Laci Dokumen Beroda)",
+            roomCategory = RoomType.RUANG_KERJA,
+            price = 1350000.0,
+            widthCm = 36,
+            depthCm = 58,
+            heightCm = 70,
+            measurementsRaw = "36x58x70 cm",
+            color = "White (Putih)",
+            colorHex = "#F9F9F9",
+            material = "Particleboard, Acrylic paint",
+            rating = 4.8,
+            reviewCount = 590,
+            description = "Laci dokumen ramping yang pas diselipkan di bawah meja kerja untuk berkas, alat tulis, dan aksesoris kantor."
+        ),
+
+        // === KAMAR MANDI (BATHROOM) ===
+        FurnitureItem(
+            id = "IKEA-BM-001",
+            articleNumber = "802.261.52",
+            name = "GODMORGON",
+            type = "Wash-stand 2 drawers (Meja Wastafel Gantung)",
+            roomCategory = RoomType.KAMAR_MANDI,
+            price = 2995000.0,
+            widthCm = 60,
+            depthCm = 47,
+            heightCm = 58,
+            measurementsRaw = "60x47x58 cm",
+            color = "High gloss white",
+            colorHex = "#FFFFFF",
+            material = "Waterproof foil particleboard",
+            rating = 4.7,
+            reviewCount = 210,
+            description = "Kabinet wastafel gantung tahan cipratan air dengan laci berpartisi rapi untuk handuk dan perlengkapan mandi."
+        ),
+        FurnitureItem(
+            id = "IKEA-BM-002",
+            articleNumber = "104.223.33",
+            name = "RÅGRUND",
+            type = "Chair with towel rack (Kursi Handuk Bambu)",
+            roomCategory = RoomType.KAMAR_MANDI,
+            price = 799000.0,
+            widthCm = 39,
+            depthCm = 44,
+            heightCm = 140,
+            measurementsRaw = "39x44x140 cm",
+            color = "Natural bamboo",
+            colorHex = "#CDB38B",
+            material = "Bambu alami ramah lingkungan anti lembap",
+            rating = 4.7,
+            reviewCount = 145,
+            description = "Kursi multifungsi kamar mandi dengan sandaran tinggi bertingkat untuk menggantung handuk dan pakaian kering."
+        ),
+
+        // === TERAS & OUTDOOR ===
+        FurnitureItem(
+            id = "IKEA-OT-001",
+            articleNumber = "305.111.02",
+            name = "NÄMMARÖ",
+            type = "Outdoor table + 4 chairs (Set Meja Teras)",
+            roomCategory = RoomType.TERAS,
+            price = 3995000.0,
+            widthCm = 140,
+            depthCm = 75,
+            heightCm = 75,
+            measurementsRaw = "140x75x75 cm",
+            color = "Light brown stain acacia",
+            colorHex = "#9E6B46",
+            material = "Kayu akasia solid dilapisi cat pelindung cuaca",
+            rating = 4.6,
+            reviewCount = 175,
+            description = "Set meja dan kursi lipat taman luar ruangan untuk bersantai pagi sambil menikmati kopi di teras rumah."
+        ),
+        FurnitureItem(
+            id = "IKEA-OT-002",
+            articleNumber = "902.342.26",
+            name = "RUNNEN",
+            type = "Floor decking (Ubin Lantai Kayu Outdoor)",
+            roomCategory = RoomType.TERAS,
+            price = 449000.0,
+            widthCm = 30,
+            depthCm = 30,
+            heightCm = 2,
+            measurementsRaw = "30x30 cm (9 keping / 0.81 m²)",
+            color = "Brown stained acacia",
+            colorHex = "#795548",
+            material = "Kayu akasia solid dengan alas plastik interlocking",
+            rating = 4.8,
+            reviewCount = 890,
+            description = "Ubin decking klik interlock mudah pasang untuk mempercantik balkon dan lantai teras tanpa semen."
         )
     )
 }

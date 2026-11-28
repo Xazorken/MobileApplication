@@ -6,10 +6,12 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.tokobangunan.buildcraft.data.local.dao.CartDao
+import com.tokobangunan.buildcraft.data.local.dao.FurnitureDao
 import com.tokobangunan.buildcraft.data.local.dao.OrderDao
 import com.tokobangunan.buildcraft.data.local.dao.ProductDao
 import com.tokobangunan.buildcraft.data.local.dao.ProjectDao
 import com.tokobangunan.buildcraft.data.local.entity.CartItemEntity
+import com.tokobangunan.buildcraft.data.local.entity.FurnitureEntity
 import com.tokobangunan.buildcraft.data.local.entity.OrderEntity
 import com.tokobangunan.buildcraft.data.local.entity.ProductEntity
 import com.tokobangunan.buildcraft.data.local.entity.ProjectEntity
@@ -22,9 +24,10 @@ import kotlinx.coroutines.launch
         ProductEntity::class,
         ProjectEntity::class,
         CartItemEntity::class,
-        OrderEntity::class
+        OrderEntity::class,
+        FurnitureEntity::class
     ],
-    version = 1,
+    version = 2,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -32,6 +35,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun projectDao(): ProjectDao
     abstract fun cartDao(): CartDao
     abstract fun orderDao(): OrderDao
+    abstract fun furnitureDao(): FurnitureDao
 
     companion object {
         @Volatile
@@ -59,8 +63,11 @@ abstract class AppDatabase : RoomDatabase() {
             super.onCreate(db)
             INSTANCE?.let { database ->
                 scope.launch {
-                    val entities = SeedData.initialProducts.map { ProductEntity.fromDomainModel(it) }
-                    database.productDao().insertProducts(entities)
+                    val productEntities = SeedData.initialProducts.map { ProductEntity.fromDomainModel(it) }
+                    database.productDao().insertProducts(productEntities)
+
+                    val furnitureEntities = SeedData.initialFurniture.map { FurnitureEntity.fromDomainModel(it) }
+                    database.furnitureDao().insertFurnitureList(furnitureEntities)
                 }
             }
         }

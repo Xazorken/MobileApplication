@@ -4,6 +4,8 @@ import android.app.Application
 import com.tokobangunan.buildcraft.data.local.AppDatabase
 import com.tokobangunan.buildcraft.data.repository.CartRepository
 import com.tokobangunan.buildcraft.data.repository.CartRepositoryImpl
+import com.tokobangunan.buildcraft.data.repository.FurnitureRepository
+import com.tokobangunan.buildcraft.data.repository.FurnitureRepositoryImpl
 import com.tokobangunan.buildcraft.data.repository.OrderRepository
 import com.tokobangunan.buildcraft.data.repository.OrderRepositoryImpl
 import com.tokobangunan.buildcraft.data.repository.ProductRepository
@@ -40,10 +42,15 @@ class BuildCraftApplication : Application() {
         OrderRepositoryImpl(database.orderDao())
     }
 
+    val furnitureRepository: FurnitureRepository by lazy {
+        FurnitureRepositoryImpl(database.furnitureDao())
+    }
+
     override fun onCreate() {
         super.onCreate()
         applicationScope.launch {
             productRepository.seedInitialDataIfNeeded()
+            furnitureRepository.seedInitialDataIfNeeded()
         }
     }
 }

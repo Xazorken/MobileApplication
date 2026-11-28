@@ -1,18 +1,26 @@
 # BuildCraft AR — Toko Bangunan Pintar & Smart Material Visualizer
 **Final Project — Mata Kuliah Mobile Application Programming**
 
-Aplikasi Android native modern berbasis **Kotlin + Jetpack Compose (Material 3)**, menerapkan arsitektur bersih **Clean Architecture (MVVM + Repository Pattern + StateFlow)**, **Room Database (Offline-First & Pre-population)**, **CameraX + Canvas AR Overlay**, serta **Google ML Kit (Barcode/QR & Text Recognition OCR)**.
+Aplikasi Android native modern berbasis **Kotlin + Jetpack Compose (Material 3)**, menerapkan arsitektur bersih **Clean Architecture (MVVM + Repository Pattern + StateFlow)**, **Room Database (Offline-First & Pre-population)**, **CameraX + Canvas AR Overlay**, **Google ML Kit (Barcode/QR & Text Recognition OCR)**, serta **AI Room Detection & Rekomendasi Perabotan Dataset IKEA** ([votiakov/ikea-products-sample](https://www.kaggle.com/datasets/votiakov/ikea-products-sample/data)).
 
 ---
 
 ## 🏗️ 1. Fokus & Arsitektur Utama
 
-### A. AR & Visual Preview Keramik dan Cat
+### A. AR & Visual Preview Keramik, Cat, dan Perabotan IKEA
 - **CameraX Live Stream**: Menampilkan kamera real-time dengan aspect ratio yang adaptif.
 - **Hardware-Accelerated AR Overlay Canvas**:
   - **Simulasi Cat Tembok**: Menerapkan masking area dinding dengan palet warna asli produk menggunakan PorterDuff `BlendMode.Multiply`, sehingga mempertahankan bayangan dan tekstur dinding asli secara fotorealistis.
   - **Simulasi Keramik Lantai**: Merender grid keping keramik berdimensi proporsional ($30\times30$, $40\times40$, $60\times60$, $15\times60\text{ cm}$) lengkap dengan garis nat semen (*grout joint lines* $\approx 2.5\text{ mm}$), sudut perspektif proyeksi (*vanishing point*), dan serat urat marmer (*marble veining*).
-- **AR Virtual Ruler**: Fitur pengukur jarak meter virtual di mana pengguna dapat menyentuh 2 titik acuan pada layar untuk langsung mengukur estimasi panjang/lebar ruangan dan memindahkannya ke kalkulator material.
+- **AI Room Detection**: Kamera AR mengidentifikasi tipe ruangan secara otomatis (Ruang Tamu, Kamar Tidur, Dapur, Ruang Kerja, Kamar Mandi, Teras) berdasarkan pencahayaan dan bidang permukaan.
+- **Rekomendasi Perabotan IKEA (Kaggle Dataset)**:
+  - Menganalisis keselarasan estetika (*Color Harmony*) antara warna cat dinding/keramik aktif dengan warna furnitur (White, Dark Grey, Oak Veneer, Solid Pine, Bamboo).
+  - Menghitung proporsi ukuran fisik ($W \times D \times H\text{ cm}$) terhadap luas ruangan hasil pengukuran AR ruler agar tidak menimbulkan kesan sempit/padat.
+  - Menampilkan persentase kecocokan (*Match Score*, misal `96% Cocok`) dan alasan rekomendasi.
+- **Proyeksi Perabotan 3D Virtual di Lantai AR**:
+  - Memproyeksikan bentuk balok isometrik 3D furnitur sesuai dimensi aslinya di atas lantai keramik.
+  - Pengguna dapat mengetuk layar untuk memindahkan letak furnitur dan memutar sudut rotasinya.
+- **AR Virtual Ruler**: Mengukur dimensi fisik ruangan (meter) via 2 titik acuan kamera.
 
 ### B. Smart Material Estimator
 - Menghitung kebutuhan dus keramik secara presisi:
@@ -29,7 +37,7 @@ Aplikasi Android native modern berbasis **Kotlin + Jetpack Compose (Material 3)*
 
 ### D. Manajemen Proyek & Alur Pemesanan Toko Bangunan
 - **Daftar Proyek / Simulasi**: Menyimpan spesifikasi ruangan (misal: "Renovasi Rumah Pak Budi - Ruang Tamu & Kamar Mandi").
-- **Keranjang Belanja**: Pengaturan kuantitas barang, subtotal otomatis, dan catatan instruksi proyek/tukang.
+- **Keranjang Belanja**: Pengaturan kuantitas bahan bangunan dan perabotan IKEA yang dipilih, subtotal otomatis, dan catatan instruksi proyek/tukang.
 - **Alur Pickup Toko Bangunan**:
   - Memilih cabang toko (contoh: Cabang Soekarno Hatta, Ahmad Yani, Sawojajar).
   - Mengatur jadwal tanggal dan waktu pengambilan.
@@ -56,13 +64,13 @@ D:\Desktop\MobileApplication\
         │   │   ├── data/
         │   │   │   ├── local/
         │   │   │   │   ├── AppDatabase.kt
-        │   │   │   │   ├── SeedData.kt
-        │   │   │   │   ├── dao/ (ProductDao, ProjectDao, CartDao, OrderDao)
-        │   │   │   │   └── entity/ (ProductEntity, ProjectEntity, CartItemEntity, OrderEntity)
-        │   │   │   ├── model/ (Product, Category, RoomType, SurfaceType)
-        │   │   │   └── repository/ (ProductRepository, ProjectRepository, CartRepository, OrderRepository)
+        │   │   │   │   ├── SeedData.kt (Cat, Keramik & IKEA Furniture Sample Dataset)
+        │   │   │   │   ├── dao/ (ProductDao, ProjectDao, CartDao, OrderDao, FurnitureDao)
+        │   │   │   │   └── entity/ (ProductEntity, ProjectEntity, CartItemEntity, OrderEntity, FurnitureEntity)
+        │   │   │   ├── model/ (Product, FurnitureItem, Category, RoomType, SurfaceType)
+        │   │   │   └── repository/ (ProductRepository, FurnitureRepository, ProjectRepository, CartRepository, OrderRepository)
         │   │   ├── domain/
-        │   │   │   ├── ar/ (ARSurfaceVisualizer, ARMeasurementHelper)
+        │   │   │   ├── ar/ (ARSurfaceVisualizer, ARRoomDetector, IKEARecommendationEngine, ARMeasurementHelper)
         │   │   │   ├── calculator/ (MaterialEstimatorEngine)
         │   │   │   ├── mlkit/ (BarcodeScannerAnalyzer, TextRecognizerAnalyzer)
         │   │   │   └── model/ (EstimationResult, ARPreviewState, ScanResult)
@@ -79,47 +87,61 @@ D:\Desktop\MobileApplication\
         │   └── res/
         │       └── values/ (strings.xml, colors.xml, themes.xml)
         └── test/
-            └── java/com/tokobangunan/buildcraft/domain/calculator/
-                └── MaterialEstimatorEngineTest.kt
+            └── java/com/tokobangunan/buildcraft/
+                ├── ar/IKEARecommendationEngineTest.kt
+                └── domain/calculator/MaterialEstimatorEngineTest.kt
 ```
 
 ---
 
-## 🚀 3. Panduan Menjalankan & Menguji Aplikasi
+## 🛋️ 3. Alur Kerja Deteksi Ruangan & Rekomendasi Perabotan IKEA di AR
+
+1. **Buka Menu AR Preview**:
+   - Di tab bawah, pilih **AR Preview**. Kamera aktif akan menampilkan feed live.
+2. **Deteksi Ruangan Otomatis**:
+   - Sistem AI AR secara otomatis mendeteksi tipe ruangan (misal: *"Ruang Tamu / Keluarga"* dengan tingkat kepercayaan 94%).
+   - Anda juga dapat mengetuk badge ruangan untuk memilih/mengubah jenis ruangan secara manual (*Kamar Tidur, Dapur, Ruang Kerja, Kamar Mandi, Teras*).
+3. **Melihat Rekomendasi Perabotan IKEA**:
+   - Buka tab bawah **"Rekomendasi IKEA"**.
+   - Carousel horizontal akan menampilkan deretan perabotan IKEA (STRANDMON, KALLAX, MALM, LACK, FRIHETEN, BILLY, EKEDALEN, MICKE, dll) yang diperingkat berdasarkan:
+     - Keserasian warna dengan cat/keramik yang sedang disimulasikan.
+     - Kesesuaian dimensi fisik perabotan dengan luas ruangan.
+4. **Tempatkan Perabotan Virtual 3D di AR**:
+   - Klik tombol **"Lihat di AR"** pada salah satu kartu perabotan.
+   - Balok 3D isometrik dengan skala ukuran fisik asli ($W \times D \times H\text{ cm}$) dan bayangan lantai akan muncul di atas lantai keramik!
+   - Sentuh titik lantai mana saja di layar kamera untuk memindahkan posisi perabotan, atau gunakan tombol putar untuk mengatur rotasinya.
+5. **Tambahkan ke Keranjang**:
+   - Klik tombol ikon keranjang pada kartu perabotan untuk memasukkannya langsung ke keranjang belanja toko bangunan bersama dengan cat dan keramik yang dibutuhkan.
+
+---
+
+## 🚀 4. Panduan Menjalankan & Menguji Aplikasi
 
 ### A. Membuka Proyek di Android Studio
 1. Buka **Android Studio**.
 2. Pilih **File -> Open...** lalu arahkan ke: `D:\Desktop\MobileApplication`.
 3. Tunggu hingga proses **Gradle Sync** selesai.
-4. Hubungkan perangkat fisik Android (disarankan untuk kamera AR & ML Kit) atau jalankan Android Emulator dengan webcam aktif.
+4. Hubungkan HP fisik Android atau nyalakan Android Emulator.
 5. Klik tombol **Run 'app'** (`Shift + F10`).
 
-### B. Skenario Pengujian Fitur Utama:
-1. **Menguji Katalog & Filter**:
-   - Di tab **Katalog**, gunakan *search bar* untuk mencari "Roman" atau "Dulux".
-   - Klik filter chip kategori (misal: *Keramik Lantai*, *Cat Dinding Interior*) dan filter ruangan (*Kamar Tidur*, *Kamar Mandi*).
-2. **Menguji AR & Visual Preview**:
-   - Klik tombol **AR Preview** pada produk *Roman Granit dCastello 60x60*.
-   - Arahkan kamera ke lantai; amati grid keramik berperspektif dan garis nat yang muncul di atas permukaan.
-   - Sentuh 2 titik berbeda di layar untuk mengaktifkan **AR Virtual Ruler**; jarak dalam meter akan terhitung otomatis.
-   - Klik tombol **Pakai Ukuran AR di Estimator** untuk memindahkan dimensi ke kalkulator.
-3. **Menguji Smart Material Estimator**:
-   - Ubah dimensi panjang = 5m, lebar = 4m.
-   - Pilih cadangan potongan 10% (standar) atau 15% (diagonal).
-   - Perhatikan rincian: jumlah dus yang dibutuhkan, semen nat pengisi nat, dan transparansi total biaya.
-   - Klik **Simpan Proyek** atau **Masukkan ke Keranjang**.
-4. **Menguji ML Kit Barcode & OCR**:
-   - Buka tab **Scan ML**.
-   - Arahkan kamera ke barcode produk (contoh barcode seed: `899275301011` untuk Roman Granit, atau `899275302018` untuk Dulux Catylac).
-   - Card informasi produk akan muncul seketika di bagian bawah dengan status terverifikasi.
-5. **Menguji Checkout & Tiket Pickup Toko**:
-   - Buka tab **Keranjang**, sesuaikan jumlah pesanan, lalu klik **Lanjut ke Penjadwalan Ambil Toko**.
-   - Pilih cabang toko dan masukkan nama serta jadwal pickup.
-   - Klik **Konfirmasi Pesanan**; tiket digital resmi dengan **QR Code Booking Pickup** akan diterbitkan dan tersimpan di database lokal Room.
-
-### C. Menjalankan Unit Test Kalkulator Material:
+### B. Menjalankan Unit Test (Estimator & Rekomendasi IKEA):
 Jalankan perintah pengujian pada terminal:
-```bash
-./gradlew test
+```powershell
+cd "D:\Desktop\MobileApplication"
+.\gradlew.bat test
 ```
-Seluruh skenario pengujian di `MaterialEstimatorEngineTest` memverifikasi pembulatan dus, cadangan pecahan 10%, lapisan cat, dan kalkulasi biaya semen nat secara akurat.
+Seluruh pengujian unit test pada [MaterialEstimatorEngineTest.kt](file:///D:/Desktop/MobileApplication/app/src/test/java/com/tokobangunan/buildcraft/domain/calculator/MaterialEstimatorEngineTest.kt) dan [IKEARecommendationEngineTest.kt](file:///D:/Desktop/MobileApplication/app/src/test/java/com/tokobangunan/buildcraft/domain/ar/IKEARecommendationEngineTest.kt) akan dieksekusi secara otomatis.
+
+---
+
+## 👥 Tim Pengembang & Kontributor (Contributors)
+
+Proyek ini dikembangkan bersama untuk Final Project Mata Kuliah **Mobile Application Programming**:
+
+| Nama Lengkap / Akun | Akun GitHub | Peran & Kontribusi |
+|---|---|---|
+| **Xazorken** | [@Xazorken](https://github.com/Xazorken) | **Repository Owner & Project Lead** — Arsitektur Clean Architecture MVVM, integrasi Room DB, & CameraX pipeline |
+| **Christian Anthony Sucipto** | [@ChristianAnthonySucipto](https://github.com/ChristianAnthonySucipto) | **Collaborator** — UI/UX Jetpack Compose Glassmorphism, Material 3 theming, & manajemen alur pemesanan |
+| **Calvin3C** | [@Calvin3C](https://github.com/Calvin3C) | **Collaborator** — Smart Material Estimator Engine, waste factor logic, & Google ML Kit Barcode/OCR |
+| **Steven Christopher Martin** | [@stevenchristm](https://github.com/stevenchristm) | **Collaborator** — Kurasi dataset perabotan IKEA, AR Room Detector, & visualisasi proyeksi 3D isometrik |
+

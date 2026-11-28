@@ -6,10 +6,10 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.core.content.ContextCompat
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import com.tokobangunan.buildcraft.presentation.ar_preview.ARVisualizerViewModel
@@ -28,7 +28,7 @@ class MainActivity : ComponentActivity() {
     private val requestPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { _ ->
-        // Handle permission result if needed
+        // Handle camera permission
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -52,7 +52,11 @@ class MainActivity : ComponentActivity() {
                 EstimatorViewModel(app.productRepository, app.projectRepository, app.cartRepository) as T
         })[EstimatorViewModel::class.java]
 
-        val arViewModel = ViewModelProvider(this)[ARVisualizerViewModel::class.java]
+        val arViewModel = ViewModelProvider(this, object : ViewModelProvider.Factory {
+            @Suppress("UNCHECKED_CAST")
+            override fun <T : ViewModel> create(modelClass: Class<T>): T =
+                ARVisualizerViewModel(app.furnitureRepository, app.cartRepository) as T
+        })[ARVisualizerViewModel::class.java]
 
         val scannerViewModel = ViewModelProvider(this, object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
