@@ -1,5 +1,6 @@
 package com.tokobangunan.buildcraft.presentation.navigation
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -13,6 +14,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Scaffold
@@ -23,6 +26,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -69,39 +73,40 @@ fun AppNavigation(
     val cartCount by cartViewModel.totalItemCount.collectAsState()
 
     val accentOrange = Color(0xFFFA5A2A)
-    val inactiveGrey = Color(0xFF8E929B)
-    val bottomBarBg = Color(0xFF181A20)
 
     Scaffold(
         bottomBar = {
-            // Tampilkan bottom bar pada halaman utama
+            // Tampilkan floating blur bottom bar pada halaman utama
             val showBottomBar = currentRoute in Screen.bottomNavItems.map { it.route }
             if (showBottomBar) {
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    color = bottomBarBg,
-                    shadowElevation = 8.dp
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .navigationBarsPadding()
+                    // Floating Frosted Glassmorphism Navigation Bar
+                    Surface(
+                        modifier = Modifier.wrapContentWidth(),
+                        shape = RoundedCornerShape(50.dp),
+                        color = Color(0xEE181D26), // Translucent frosted dark charcoal (blur-friendly)
+                        border = BorderStroke(1.2.dp, Color(0x40FFFFFF)), // Thin luminous frosted rim
+                        shadowElevation = 16.dp
                     ) {
-                        HorizontalDivider(thickness = 0.8.dp, color = Color(0xFF262C38))
                         Row(
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 8.dp),
-                            horizontalArrangement = Arrangement.SpaceAround,
+                                .padding(horizontal = 6.dp, vertical = 6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Screen.bottomNavItems.forEach { screen ->
                                 val selected = currentRoute == screen.route
-                                val itemColor = if (selected) accentOrange else inactiveGrey
 
-                                Column(
+                                Box(
                                     modifier = Modifier
-                                        .weight(1f)
+                                        .clip(RoundedCornerShape(50.dp))
+                                        .background(if (selected) accentOrange else Color.Transparent)
                                         .clickable {
                                             if (currentRoute != screen.route) {
                                                 navController.navigate(screen.route) {
@@ -113,27 +118,35 @@ fun AppNavigation(
                                                 }
                                             }
                                         }
-                                        .padding(vertical = 4.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.Center
+                                        .padding(
+                                            horizontal = if (selected) 14.dp else 11.dp,
+                                            vertical = 8.dp
+                                        ),
+                                    contentAlignment = Alignment.Center
                                 ) {
-                                    screen.icon?.let { icon ->
-                                        Icon(
-                                            imageVector = icon,
-                                            contentDescription = screen.title,
-                                            tint = itemColor,
-                                            modifier = Modifier.size(24.dp)
-                                        )
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        val iconTint = if (selected) Color.White else Color(0xFFCBD5E1)
+                                        screen.icon?.let { icon ->
+                                            Icon(
+                                                imageVector = icon,
+                                                contentDescription = screen.title,
+                                                tint = iconTint,
+                                                modifier = Modifier.size(20.dp)
+                                            )
+                                        }
+
+                                        if (selected) {
+                                            Text(
+                                                text = screen.title,
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = Color.White
+                                            )
+                                        }
                                     }
-
-                                    Spacer(modifier = Modifier.height(4.dp))
-
-                                    Text(
-                                        text = screen.title,
-                                        fontSize = 11.sp,
-                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                        color = itemColor
-                                    )
                                 }
                             }
                         }

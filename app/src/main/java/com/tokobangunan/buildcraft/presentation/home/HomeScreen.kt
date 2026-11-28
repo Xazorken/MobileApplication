@@ -109,7 +109,7 @@ fun HomeScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(darkHeaderBg),
-        contentPadding = PaddingValues(bottom = 100.dp)
+        contentPadding = PaddingValues(bottom = 120.dp)
     ) {
         // === HEADER GELAP (DARK SECTION) ===
         item {

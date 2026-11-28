@@ -2,6 +2,8 @@ package com.tokobangunan.buildcraft.presentation.catalog
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,26 +21,24 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AccountCircle
-import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Calculate
 import androidx.compose.material.icons.filled.Clear
-import androidx.compose.material.icons.filled.HomeRepairService
-import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Texture
-import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
@@ -47,19 +47,24 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tokobangunan.buildcraft.data.model.Category
 import com.tokobangunan.buildcraft.data.model.Product
-import com.tokobangunan.buildcraft.presentation.theme.AmberPrimary
-import com.tokobangunan.buildcraft.presentation.theme.NavyBackground
+import com.tokobangunan.buildcraft.data.model.RoomType
 import java.text.NumberFormat
 import java.util.Locale
 
-@OptIn(ExperimentalMaterial3Api::class)
+/**
+ * Layar Katalog Produk & Material Bangunan.
+ * Disesuaikan harmonis dengan tema Beranda (Home):
+ * 1. Dark Header (Search bar, kategori chips, filter ruangan)
+ * 2. Curved White Body dengan kartu produk berbadge "AR" dan kalkulator estimasi.
+ */
 @Composable
 fun CatalogScreen(
     viewModel: CatalogViewModel,
@@ -69,267 +74,212 @@ fun CatalogScreen(
     val products by viewModel.products.collectAsState()
     val searchQuery by viewModel.searchQuery.collectAsState()
     val selectedCategory by viewModel.selectedCategory.collectAsState()
+    val selectedRoom by viewModel.selectedRoom.collectAsState()
 
     val currencyFormatter = NumberFormat.getCurrencyInstance(Locale("id", "ID"))
+    val darkHeaderBg = Color(0xFF1E222B)
+    val accentOrange = Color(0xFFFA5A2A)
 
-    // iOS Liquid Glass / VisionOS Frosted Background with Vibrant Glows
-    Box(
+    LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(
-                        Color(0xFF0A0F1D),
-                        Color(0xFF131C31),
-                        Color(0xFF070B14)
-                    )
-                )
-            )
-            .statusBarsPadding()
+            .background(darkHeaderBg),
+        contentPadding = PaddingValues(bottom = 110.dp)
     ) {
-        // Decorative glowing background light orbs for iOS liquid glass depth
-        Box(
-            modifier = Modifier
-                .size(250.dp)
-                .align(Alignment.TopEnd)
-                .background(
-                    Brush.radialGradient(
-                        colors = listOf(Color(0xFF0F766E).copy(alpha = 0.35f), Color.Transparent)
-                    )
-                )
-        )
-        Box(
-            modifier = Modifier
-                .size(300.dp)
-                .align(Alignment.CenterStart)
-                .background(
-                    Brush.radialGradient(
-                        colors = listOf(Color(0xFFD97706).copy(alpha = 0.25f), Color.Transparent)
-                    )
-                )
-        )
-
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(bottom = 110.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
-            // 1. Top Bar: iOS Style Header
-            item {
+        // === HEADER GELAP (DARK SECTION) ===
+        item {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .statusBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 10.dp)
+            ) {
+                // Judul & Counter Produk
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 20.dp, vertical = 12.dp),
+                    modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(
-                            modifier = Modifier
-                                .size(40.dp)
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(
-                                    Brush.linearGradient(
-                                        colors = listOf(AmberPrimary, Color(0xFFFBBF24))
-                                    )
-                                ),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(Icons.Default.Build, contentDescription = null, tint = NavyBackground, modifier = Modifier.size(22.sp.value.dp))
-                        }
-                        Spacer(modifier = Modifier.width(12.dp))
+                    Column {
                         Text(
-                            text = "BuildAR",
-                            fontSize = 24.sp,
-                            fontWeight = FontWeight.ExtraBold,
+                            text = "Katalog Material",
+                            fontSize = 20.sp,
+                            fontWeight = FontWeight.Bold,
                             color = Color.White
+                        )
+                        Text(
+                            text = "${products.size} pilihan material & perabotan",
+                            fontSize = 12.sp,
+                            color = Color(0xFF94A3B8)
                         )
                     }
 
-                    IconButton(onClick = { /* Profile action */ }) {
-                        Icon(Icons.Default.AccountCircle, contentDescription = "Akun", tint = Color.White.copy(alpha = 0.9f), modifier = Modifier.size(30.dp))
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(accentOrange.copy(alpha = 0.2f))
+                            .padding(horizontal = 12.dp, vertical = 4.dp)
+                    ) {
+                        Text(
+                            text = "Siap AR",
+                            color = accentOrange,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold
+                        )
                     }
                 }
-            }
 
-            // 2. Greeting Header
-            item {
-                Column(modifier = Modifier.padding(horizontal = 20.dp)) {
-                    Text(
-                        text = "Selamat Datang di BuildAR! 👋",
-                        fontSize = 22.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.White
-                    )
-                }
-            }
+                Spacer(modifier = Modifier.height(14.dp))
 
-            // 3. iOS Frosted Glass Search Bar
-            item {
+                // Search Bar Rounded Putih (Sama seperti Homepage)
                 OutlinedTextField(
                     value = searchQuery,
                     onValueChange = { viewModel.onSearchQueryChanged(it) },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 20.dp),
-                    placeholder = { Text("Cari Keramik, Cat, Alat...", fontSize = 14.sp, color = Color(0xFF94A3B8)) },
-                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = "Search", tint = AmberPrimary) },
+                    placeholder = {
+                        Text(
+                            text = "Cari keramik, cat tembok, semen...",
+                            color = Color(0xFF94A3B8),
+                            fontSize = 14.sp
+                        )
+                    },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Default.Search,
+                            contentDescription = "Cari",
+                            tint = Color(0xFF64748B)
+                        )
+                    },
                     trailingIcon = {
-                        if (searchQuery.isNotEmpty()) {
+                        if (searchQuery.isNotBlank()) {
                             IconButton(onClick = { viewModel.onSearchQueryChanged("") }) {
-                                Icon(Icons.Default.Clear, contentDescription = "Clear", tint = Color.Gray)
+                                Icon(
+                                    imageVector = Icons.Default.Clear,
+                                    contentDescription = "Hapus",
+                                    tint = Color(0xFF64748B)
+                                )
                             }
                         }
                     },
                     singleLine = true,
-                    shape = RoundedCornerShape(18.dp),
+                    shape = RoundedCornerShape(30.dp),
                     colors = TextFieldDefaults.colors(
-                        focusedContainerColor = Color(0xFF1E293B).copy(alpha = 0.55f),
-                        unfocusedContainerColor = Color(0xFF0F172A).copy(alpha = 0.55f),
-                        focusedTextColor = Color.White,
-                        unfocusedTextColor = Color.White,
-                        focusedIndicatorColor = AmberPrimary,
-                        unfocusedIndicatorColor = Color.White.copy(alpha = 0.2f)
-                    )
-                )
-            }
-
-            // 4. iOS Liquid Glass Hero Banner
-            item {
-                Card(
+                        focusedContainerColor = Color.White,
+                        unfocusedContainerColor = Color.White,
+                        focusedTextColor = Color(0xFF0F172A),
+                        unfocusedTextColor = Color(0xFF0F172A),
+                        focusedIndicatorColor = Color.Transparent,
+                        unfocusedIndicatorColor = Color.Transparent
+                    ),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 20.dp),
-                    shape = RoundedCornerShape(24.dp),
-                    colors = CardDefaults.cardColors(
-                        containerColor = Color(0xFF0F766E).copy(alpha = 0.4f)
-                    ),
-                    border = BorderStroke(1.5.dp, Color.White.copy(alpha = 0.3f))
+                        .shadow(4.dp, RoundedCornerShape(30.dp))
+                )
+
+                Spacer(modifier = Modifier.height(12.dp))
+
+                // Horizontal Filter Chips: Kategori Material
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(22.dp)
-                    ) {
-                        Text(
-                            text = "✨ Simulasi AR: Coba Warna Cat & Motif Keramik!",
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White
+                    FilterChip(
+                        selected = selectedCategory == null,
+                        onClick = { viewModel.onCategorySelected(null) },
+                        label = { Text("Semua", fontSize = 12.sp) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = accentOrange,
+                            selectedLabelColor = Color.White,
+                            containerColor = Color(0xFF262C38),
+                            labelColor = Color(0xFFCBD5E1)
+                        ),
+                        border = BorderStroke(1.dp, if (selectedCategory == null) accentOrange else Color(0xFF38414E))
+                    )
+
+                    Category.entries.forEach { cat ->
+                        val isSelected = selectedCategory == cat
+                        FilterChip(
+                            selected = isSelected,
+                            onClick = { viewModel.onCategorySelected(if (isSelected) null else cat) },
+                            label = { Text(cat.displayName, fontSize = 12.sp) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = accentOrange,
+                                selectedLabelColor = Color.White,
+                                containerColor = Color(0xFF262C38),
+                                labelColor = Color(0xFFCBD5E1)
+                            ),
+                            border = BorderStroke(1.dp, if (isSelected) accentOrange else Color(0xFF38414E))
                         )
-                        Spacer(modifier = Modifier.height(12.dp))
-                        Button(
-                            onClick = {
-                                if (products.isNotEmpty()) {
-                                    onOpenAR(products.first())
-                                }
-                            },
-                            shape = RoundedCornerShape(14.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = AmberPrimary, contentColor = NavyBackground),
-                            contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp)
-                        ) {
-                            Text("Mulai Simulasi", fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                        }
                     }
                 }
-            }
 
-            // 5. iOS Frosted Glass Category Quick Cards
-            item {
-                Column(modifier = Modifier.padding(horizontal = 20.dp)) {
-                    Text(
-                        text = "Kategori Pilihan",
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.White
-                    )
-                    Spacer(modifier = Modifier.height(12.dp))
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Category.entries.forEach { cat ->
-                            val isSelected = selectedCategory == cat
-                            Card(
-                                onClick = { viewModel.onCategorySelected(if (isSelected) null else cat) },
-                                shape = RoundedCornerShape(18.dp),
-                                colors = CardDefaults.cardColors(
-                                    containerColor = if (isSelected) AmberPrimary else Color(0xFF1E293B).copy(alpha = 0.45f)
-                                ),
-                                border = BorderStroke(1.dp, if (isSelected) AmberPrimary else Color.White.copy(alpha = 0.2f)),
-                                modifier = Modifier.width(120.dp)
-                            ) {
-                                Column(
-                                    modifier = Modifier
-                                        .padding(16.dp)
-                                        .fillMaxWidth(),
-                                    horizontalAlignment = Alignment.CenterHorizontally
-                                ) {
-                                    Icon(
-                                        imageVector = when (cat) {
-                                            Category.KERAMIK_LANTAI -> Icons.Default.Texture
-                                            Category.KERAMIK_DINDING -> Icons.Default.HomeRepairService
-                                            Category.CAT_INTERIOR, Category.CAT_EKSTERIOR -> Icons.Default.Palette
-                                            else -> Icons.Default.Build
-                                        },
-                                        contentDescription = null,
-                                        tint = if (isSelected) NavyBackground else AmberPrimary,
-                                        modifier = Modifier.size(32.dp)
-                                    )
-                                    Spacer(modifier = Modifier.height(10.dp))
-                                    Text(
-                                        text = cat.displayName,
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.Medium,
-                                        color = if (isSelected) NavyBackground else Color.White,
-                                        maxLines = 1
-                                    )
-                                }
+                Spacer(modifier = Modifier.height(8.dp))
+
+                // Horizontal Filter Chips: Tipe Ruangan
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    RoomType.entries.forEach { room ->
+                        val isSelected = selectedRoom == room
+                        FilterChip(
+                            selected = isSelected,
+                            onClick = { viewModel.onRoomSelected(room) },
+                            label = { Text(room.displayName, fontSize = 11.sp) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = Color(0xFF0284C7),
+                                selectedLabelColor = Color.White,
+                                containerColor = Color(0xFF1B202B),
+                                labelColor = Color(0xFF94A3B8)
+                            ),
+                            border = BorderStroke(1.dp, if (isSelected) Color(0xFF0284C7) else Color(0xFF2A313E))
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+            }
+        }
+
+        // === BODY SECTION BERLATAR PUTIH (CURVED WHITE SURFACE) ===
+        item {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                color = Color.White,
+                shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 20.dp)
+                ) {
+                    if (products.isEmpty()) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 40.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "Tidak ada produk yang cocok dengan pencarian / filter ini.",
+                                color = Color(0xFF94A3B8),
+                                fontSize = 13.sp
+                            )
+                        }
+                    } else {
+                        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                            products.forEach { product ->
+                                ProductCatalogCard(
+                                    product = product,
+                                    formattedPrice = currencyFormatter.format(product.price),
+                                    onOpenAR = { onOpenAR(product) },
+                                    onOpenEstimator = { onOpenEstimator(product) }
+                                )
                             }
                         }
-                    }
-                }
-            }
-
-            // 6. Section Header: Rekomendasi untuk Proyek Anda
-            item {
-                Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)) {
-                    Text(
-                        text = "Rekomendasi untuk Proyek Anda",
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.White
-                    )
-                }
-            }
-
-            // 7. Product List with iOS Liquid Glass Cards
-            if (products.isEmpty()) {
-                item {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 30.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = "Tidak ada produk yang cocok dengan pencarian / filter.",
-                            color = Color(0xFF94A3B8),
-                            fontSize = 14.sp
-                        )
-                    }
-                }
-            } else {
-                items(products, key = { it.id }) { product ->
-                    Box(modifier = Modifier.padding(horizontal = 20.dp)) {
-                        ProductItemCard(
-                            product = product,
-                            formattedPrice = currencyFormatter.format(product.price),
-                            onOpenAR = { onOpenAR(product) },
-                            onOpenEstimator = { onOpenEstimator(product) }
-                        )
                     }
                 }
             }
@@ -337,8 +287,11 @@ fun CatalogScreen(
     }
 }
 
+/**
+ * Kartu Produk Katalog harmonis dengan desain Beranda.
+ */
 @Composable
-fun ProductItemCard(
+fun ProductCatalogCard(
     product: Product,
     formattedPrice: String,
     onOpenAR: () -> Unit,
@@ -347,127 +300,151 @@ fun ProductItemCard(
     val swatchColor = try {
         Color(android.graphics.Color.parseColor(product.colorHex))
     } catch (_: Exception) {
-        Color.LightGray
+        Color(0xFFE2E8F0)
     }
 
-    // iOS Liquid Glass Frosted Card with Glowing Border
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(22.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = Color(0xFF1E293B).copy(alpha = 0.45f) // Ultra translucent glass
-        ),
-        border = BorderStroke(1.2.dp, Color.White.copy(alpha = 0.22f)) // Crisp iOS glass border
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = Color.White),
+        border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
     ) {
-        Column(modifier = Modifier.padding(20.dp)) {
+        Column(modifier = Modifier.padding(14.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // Color swatch / texture indicator
+                // Swatch Warna / Tekstur dengan Badge "AR"
                 Box(
                     modifier = Modifier
-                        .size(54.dp)
-                        .clip(RoundedCornerShape(16.dp))
+                        .size(62.dp)
+                        .clip(RoundedCornerShape(12.dp))
                         .background(swatchColor)
-                )
+                        .border(1.dp, Color(0xFFCBD5E1), RoundedCornerShape(12.dp))
+                ) {
+                    // Badge hitam melingkar "AR" di pojok kanan bawah swatch
+                    Box(
+                        modifier = Modifier
+                            .size(20.dp)
+                            .align(Alignment.BottomEnd)
+                            .padding(bottom = 3.dp, end = 3.dp)
+                            .clip(CircleShape)
+                            .background(Color(0xFF0F172A)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "AR",
+                            color = Color.White,
+                            fontSize = 8.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
 
-                Spacer(modifier = Modifier.width(16.dp))
+                Spacer(modifier = Modifier.width(14.dp))
 
+                // Detail Produk
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = product.name,
-                        fontSize = 16.sp,
+                        fontSize = 14.sp,
                         fontWeight = FontWeight.Bold,
-                        color = Color.White
+                        color = Color(0xFF0F172A),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                     Text(
                         text = "${product.brand} • ${product.category.displayName}",
+                        fontSize = 11.sp,
+                        color = Color(0xFF64748B)
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = "$formattedPrice / ${product.unitLabel}",
                         fontSize = 13.sp,
-                        color = AmberPrimary
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFFFA5A2A)
                     )
                 }
 
-                // Stok badge
+                // Badge Stok
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(Color(0xFF0F766E).copy(alpha = 0.75f))
-                        .padding(horizontal = 10.dp, vertical = 5.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(Color(0xFFDCFCE7))
+                        .padding(horizontal = 8.dp, vertical = 3.dp)
                 ) {
                     Text(
                         text = "Stok: ${product.stock}",
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = Color.White
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color(0xFF16A34A)
                     )
                 }
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(10.dp))
 
+            // Deskripsi Singkat
             Text(
                 text = product.description,
-                fontSize = 13.sp,
-                color = Color(0xFF94A3B8),
-                maxLines = 2
+                fontSize = 11.sp,
+                color = Color(0xFF475569),
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                lineHeight = 15.sp
             )
 
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(12.dp))
 
-            // Specs bar: Coverage / Tile dimensions
+            // Tombol Aksi: Lihat di AR & Estimator
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                val specText = if (product.tileDimensionWidthCm != null) {
-                    "Dimensi: ${product.tileDimensionWidthCm}x${product.tileDimensionLengthCm} cm"
-                } else {
-                    "Daya sebar: ~${product.coveragePerUnit.toInt()} m²"
-                }
-                Text(
-                    text = specText,
-                    fontSize = 12.sp,
-                    color = Color(0xFFCBD5E1)
-                )
-
-                Text(
-                    text = "$formattedPrice / ${product.unitLabel}",
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = Color(0xFF38BDF8)
-                )
-            }
-
-            Spacer(modifier = Modifier.height(18.dp))
-
-            // Action buttons
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                OutlinedButton(
-                    onClick = onOpenAR,
-                    modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(14.dp),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = AmberPrimary),
-                    border = BorderStroke(1.2.dp, AmberPrimary.copy(alpha = 0.7f))
-                ) {
-                    Icon(Icons.Default.Visibility, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("AR Preview", fontSize = 13.sp)
-                }
-
                 Button(
-                    onClick = onOpenEstimator,
-                    modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(14.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = AmberPrimary, contentColor = NavyBackground)
+                    onClick = onOpenAR,
+                    shape = RoundedCornerShape(10.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFA5A2A)),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                    modifier = Modifier.weight(1.2f)
                 ) {
-                    Icon(Icons.Default.Calculate, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Icon(
+                        imageVector = Icons.Default.ViewInAr,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                        tint = Color.White
+                    )
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Hitung Kebutuhan", fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    Text(
+                        text = "Lihat di AR",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White
+                    )
+                }
+
+                OutlinedButton(
+                    onClick = onOpenEstimator,
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(1.dp, Color(0xFF0284C7)),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Calculate,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                        tint = Color(0xFF0284C7)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = "Hitung",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color(0xFF0284C7)
+                    )
                 }
             }
         }

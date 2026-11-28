@@ -90,10 +90,11 @@ import com.tokobangunan.buildcraft.data.model.Product
 import com.tokobangunan.buildcraft.data.model.RoomType
 import com.tokobangunan.buildcraft.data.model.SurfaceType
 import com.tokobangunan.buildcraft.domain.ar.ARSurfaceVisualizer
-import com.tokobangunan.buildcraft.presentation.theme.AmberPrimary
 import com.tokobangunan.buildcraft.presentation.theme.NavyBackground
 import java.text.NumberFormat
 import java.util.Locale
+
+private val brandOrange = Color(0xFFFA5A2A)
 
 @Composable
 fun ARVisualizerScreen(
@@ -186,7 +187,7 @@ fun ARVisualizerScreen(
                                 .clickable { showRoomSelectorDialog = !showRoomSelectorDialog }
                                 .padding(horizontal = 8.dp, vertical = 4.dp)
                         ) {
-                            Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = AmberPrimary, modifier = Modifier.size(14.dp))
+                            Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = brandOrange, modifier = Modifier.size(14.dp))
                             Spacer(modifier = Modifier.width(5.dp))
                             Text(
                                 text = "Ruangan: ${state.detectedRoom.displayName}",
@@ -208,7 +209,7 @@ fun ARVisualizerScreen(
                                 Icon(
                                     imageVector = if (state.surfaceType == SurfaceType.LANTAI) Icons.Default.GridOn else Icons.Default.FormatPaint,
                                     contentDescription = "Ganti Surface",
-                                    tint = AmberPrimary,
+                                    tint = brandOrange,
                                     modifier = Modifier.size(18.dp)
                                 )
                             }
@@ -216,7 +217,7 @@ fun ARVisualizerScreen(
                             Switch(
                                 checked = state.isSimulationActive,
                                 onCheckedChange = { viewModel.setSimulationActive(it) },
-                                colors = SwitchDefaults.colors(checkedThumbColor = AmberPrimary)
+                                colors = SwitchDefaults.colors(checkedThumbColor = brandOrange)
                             )
                         }
                     }
@@ -256,8 +257,8 @@ fun ARVisualizerScreen(
                             },
                             label = { Text(room.displayName, fontSize = 11.sp) },
                             colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = AmberPrimary,
-                                selectedLabelColor = NavyBackground,
+                                selectedContainerColor = brandOrange,
+                                selectedLabelColor = Color.White,
                                 containerColor = Color(0xD91E293B),
                                 labelColor = Color.White
                             ),
@@ -371,12 +372,12 @@ fun ARVisualizerScreen(
                     TabRow(
                         selectedTabIndex = selectedBottomTab,
                         containerColor = Color.Transparent,
-                        contentColor = AmberPrimary,
+                        contentColor = brandOrange,
                         modifier = Modifier.weight(1f),
                         indicator = { tabPositions ->
                             SecondaryIndicator(
                                 Modifier.tabIndicatorOffset(tabPositions[selectedBottomTab]),
-                                color = AmberPrimary,
+                                color = brandOrange,
                                 height = 3.dp
                             )
                         }
@@ -402,7 +403,7 @@ fun ARVisualizerScreen(
                                     Box(
                                         modifier = Modifier
                                             .clip(CircleShape)
-                                            .background(AmberPrimary)
+                                            .background(brandOrange)
                                             .size(6.dp)
                                     )
                                 }
@@ -446,7 +447,7 @@ fun ARVisualizerScreen(
                                                 .size(24.dp)
                                                 .clip(CircleShape)
                                                 .background(color)
-                                                .border(if (state.colorHex == hex) 2.dp else 0.dp, AmberPrimary, CircleShape)
+                                                .border(if (state.colorHex == hex) 2.dp else 0.dp, brandOrange, CircleShape)
                                                 .pointerInput(Unit) {
                                                     detectTapGestures { viewModel.updateColor(hex) }
                                                 }
@@ -465,7 +466,7 @@ fun ARVisualizerScreen(
                                     onValueChange = { viewModel.setOpacity(it) },
                                     valueRange = 0.3f..1.0f,
                                     modifier = Modifier.weight(1f),
-                                    colors = SliderDefaults.colors(thumbColor = AmberPrimary, activeTrackColor = AmberPrimary)
+                                    colors = SliderDefaults.colors(thumbColor = brandOrange, activeTrackColor = brandOrange)
                                 )
                             }
 
@@ -481,7 +482,7 @@ fun ARVisualizerScreen(
                                 },
                                 modifier = Modifier.fillMaxWidth(),
                                 shape = RoundedCornerShape(10.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = AmberPrimary, contentColor = NavyBackground),
+                                colors = ButtonDefaults.buttonColors(containerColor = brandOrange, contentColor = Color.White),
                                 enabled = state.selectedProduct != null
                             ) {
                                 Icon(Icons.Default.Calculate, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -512,7 +513,7 @@ fun ARVisualizerScreen(
                                     Text(
                                         text = "Dataset: IKEA Sample",
                                         fontSize = 9.sp,
-                                        color = AmberPrimary,
+                                        color = brandOrange,
                                         fontWeight = FontWeight.SemiBold
                                     )
                                 }
@@ -631,7 +632,7 @@ fun IKEAFurnitureCard(
                 Text(
                     text = item.matchReason,
                     fontSize = 9.sp,
-                    color = AmberPrimary,
+                    color = brandOrange,
                     maxLines = 2,
                     lineHeight = 12.sp
                 )
@@ -652,7 +653,7 @@ fun IKEAFurnitureCard(
                     color = Color(0xFF38BDF8)
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.Star, contentDescription = null, tint = AmberPrimary, modifier = Modifier.size(12.dp))
+                    Icon(Icons.Default.Star, contentDescription = null, tint = brandOrange, modifier = Modifier.size(12.dp))
                     Text(
                         text = "${item.rating} (${item.reviewCount})",
                         fontSize = 9.sp,
@@ -674,8 +675,8 @@ fun IKEAFurnitureCard(
                     contentPadding = PaddingValues(0.dp),
                     shape = RoundedCornerShape(8.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = if (isSelected) Color(0xFF06D6A0) else AmberPrimary,
-                        contentColor = NavyBackground
+                        containerColor = if (isSelected) Color(0xFF06D6A0) else brandOrange,
+                        contentColor = Color.White
                     )
                 ) {
                     Icon(Icons.Default.ViewInAr, contentDescription = null, modifier = Modifier.size(12.dp))

@@ -63,7 +63,7 @@ fun AccountScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(darkHeaderBg),
-        contentPadding = PaddingValues(bottom = 100.dp)
+        contentPadding = PaddingValues(bottom = 120.dp)
     ) {
         // === HEADER PROFIL ===
         item {
