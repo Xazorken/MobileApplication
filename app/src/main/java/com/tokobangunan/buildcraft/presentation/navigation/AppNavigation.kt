@@ -1,19 +1,19 @@
 package com.tokobangunan.buildcraft.presentation.navigation
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.wrapContentWidth
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Badge
-import androidx.compose.material3.BadgedBox
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -23,8 +23,8 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavGraph.Companion.findStartDestination
@@ -35,6 +35,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.tokobangunan.buildcraft.presentation.account.AccountScreen
 import com.tokobangunan.buildcraft.presentation.ar_preview.ARVisualizerScreen
 import com.tokobangunan.buildcraft.presentation.ar_preview.ARVisualizerViewModel
 import com.tokobangunan.buildcraft.presentation.cart.CartScreen
@@ -46,13 +47,11 @@ import com.tokobangunan.buildcraft.presentation.checkout.CheckoutViewModel
 import com.tokobangunan.buildcraft.presentation.checkout.OrderSuccessScreen
 import com.tokobangunan.buildcraft.presentation.estimator.EstimatorScreen
 import com.tokobangunan.buildcraft.presentation.estimator.EstimatorViewModel
+import com.tokobangunan.buildcraft.presentation.home.HomeScreen
 import com.tokobangunan.buildcraft.presentation.projects.ProjectListScreen
 import com.tokobangunan.buildcraft.presentation.projects.ProjectViewModel
 import com.tokobangunan.buildcraft.presentation.scanner.ScannerScreen
 import com.tokobangunan.buildcraft.presentation.scanner.ScannerViewModel
-import com.tokobangunan.buildcraft.presentation.theme.AmberDark
-import com.tokobangunan.buildcraft.presentation.theme.AmberPrimary
-import com.tokobangunan.buildcraft.presentation.theme.NavyBackground
 
 @Composable
 fun AppNavigation(
@@ -69,38 +68,40 @@ fun AppNavigation(
     val currentRoute = navBackStackEntry?.destination?.route
     val cartCount by cartViewModel.totalItemCount.collectAsState()
 
+    val accentOrange = Color(0xFFFA5A2A)
+    val inactiveGrey = Color(0xFF8E929B)
+    val bottomBarBg = Color(0xFF181A20)
+
     Scaffold(
         bottomBar = {
-            // Sembunyikan bottom bar di layar checkout dan order success
+            // Tampilkan bottom bar pada halaman utama
             val showBottomBar = currentRoute in Screen.bottomNavItems.map { it.route }
             if (showBottomBar) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .navigationBarsPadding()
-                        .padding(horizontal = 16.dp, vertical = 10.dp),
-                    contentAlignment = Alignment.Center
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    color = bottomBarBg,
+                    shadowElevation = 8.dp
                 ) {
-                    // Frosted Glassmorphism Floating Bottom Bar
-                    Surface(
-                        modifier = Modifier.wrapContentWidth(),
-                        shape = RoundedCornerShape(50.dp),
-                        color = Color(0xEE0F172A), // Translucent frosted dark navy (blur-friendly)
-                        border = BorderStroke(1.dp, Color(0x40FFFFFF)), // Thin luminous frosted rim
-                        shadowElevation = 12.dp
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .navigationBarsPadding()
                     ) {
+                        HorizontalDivider(thickness = 0.8.dp, color = Color(0xFF262C38))
                         Row(
                             modifier = Modifier
-                                .padding(horizontal = 6.dp, vertical = 6.dp),
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                .fillMaxWidth()
+                                .padding(vertical = 8.dp),
+                            horizontalArrangement = Arrangement.SpaceAround,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Screen.bottomNavItems.forEach { screen ->
                                 val selected = currentRoute == screen.route
-                                Box(
+                                val itemColor = if (selected) accentOrange else inactiveGrey
+
+                                Column(
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(50.dp))
-                                        .background(if (selected) AmberPrimary else Color.Transparent)
+                                        .weight(1f)
                                         .clickable {
                                             if (currentRoute != screen.route) {
                                                 navController.navigate(screen.route) {
@@ -112,23 +113,27 @@ fun AppNavigation(
                                                 }
                                             }
                                         }
-                                        .padding(horizontal = 14.dp, vertical = 8.dp),
-                                    contentAlignment = Alignment.Center
+                                        .padding(vertical = 4.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.Center
                                 ) {
-                                    val tint = if (selected) NavyBackground else Color(0xFFCBD5E1)
-                                    if (screen == Screen.Cart && cartCount > 0) {
-                                        BadgedBox(
-                                            badge = {
-                                                Badge(containerColor = AmberDark) {
-                                                    Text(cartCount.toString(), fontSize = 10.sp, color = Color.White)
-                                                }
-                                            }
-                                        ) {
-                                            screen.icon?.let { Icon(it, contentDescription = screen.title, tint = tint) }
-                                        }
-                                    } else {
-                                        screen.icon?.let { Icon(it, contentDescription = screen.title, tint = tint) }
+                                    screen.icon?.let { icon ->
+                                        Icon(
+                                            imageVector = icon,
+                                            contentDescription = screen.title,
+                                            tint = itemColor,
+                                            modifier = Modifier.size(24.dp)
+                                        )
                                     }
+
+                                    Spacer(modifier = Modifier.height(4.dp))
+
+                                    Text(
+                                        text = screen.title,
+                                        fontSize = 11.sp,
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                        color = itemColor
+                                    )
                                 }
                             }
                         }
@@ -139,9 +144,47 @@ fun AppNavigation(
     ) { _ ->
         NavHost(
             navController = navController,
-            startDestination = Screen.Catalog.route,
+            startDestination = Screen.Home.route,
             modifier = Modifier.fillMaxSize()
         ) {
+            // 1. Beranda (Home) sesuai mock-up
+            composable(Screen.Home.route) {
+                HomeScreen(
+                    catalogViewModel = catalogViewModel,
+                    cartItemCount = cartCount,
+                    onOpenAR = { product ->
+                        if (product != null) {
+                            arViewModel.selectProduct(product)
+                        }
+                        navController.navigate(Screen.ARVisualizer.route)
+                    },
+                    onOpenEstimator = { product ->
+                        if (product != null) {
+                            estimatorViewModel.selectProduct(product)
+                        }
+                        navController.navigate(Screen.Estimator.route)
+                    },
+                    onOpenScanner = {
+                        navController.navigate(Screen.Scanner.route)
+                    },
+                    onOpenCart = {
+                        navController.navigate(Screen.Cart.route)
+                    },
+                    onOpenAccount = {
+                        navController.navigate(Screen.Account.route)
+                    },
+                    onSearchSubmit = { query ->
+                        catalogViewModel.onSearchQueryChanged(query)
+                        navController.navigate(Screen.Catalog.route)
+                    },
+                    onCategorySelected = { category ->
+                        catalogViewModel.onCategorySelected(category)
+                        navController.navigate(Screen.Catalog.route)
+                    }
+                )
+            }
+
+            // 2. Katalog
             composable(Screen.Catalog.route) {
                 CatalogScreen(
                     viewModel = catalogViewModel,
@@ -156,6 +199,7 @@ fun AppNavigation(
                 )
             }
 
+            // 3. AR Camera Visualizer
             composable(Screen.ARVisualizer.route) {
                 ARVisualizerScreen(
                     viewModel = arViewModel,
@@ -167,6 +211,29 @@ fun AppNavigation(
                 )
             }
 
+            // 4. Proyekku (Daftar Proyek)
+            composable(Screen.Projects.route) {
+                ProjectListScreen(
+                    viewModel = projectViewModel,
+                    onAddProjectToCart = { project, product ->
+                        cartViewModel.addToCart(product, project.unitsRequired, "Proyek: ${project.projectName} - ${project.roomName}")
+                        navController.navigate(Screen.Cart.route)
+                    }
+                )
+            }
+
+            // 5. Akun (Profil & Info)
+            composable(Screen.Account.route) {
+                AccountScreen(
+                    cartCount = cartCount,
+                    onNavigateToCart = { navController.navigate(Screen.Cart.route) },
+                    onNavigateToProjects = { navController.navigate(Screen.Projects.route) },
+                    onNavigateToEstimator = { navController.navigate(Screen.Estimator.route) },
+                    onNavigateToScanner = { navController.navigate(Screen.Scanner.route) }
+                )
+            }
+
+            // Utilitas Tambahan: Estimator
             composable(Screen.Estimator.route) {
                 EstimatorScreen(
                     viewModel = estimatorViewModel,
@@ -180,6 +247,7 @@ fun AppNavigation(
                 )
             }
 
+            // Utilitas Tambahan: Scanner Barcode / OCR
             composable(Screen.Scanner.route) {
                 ScannerScreen(
                     viewModel = scannerViewModel,
@@ -194,16 +262,7 @@ fun AppNavigation(
                 )
             }
 
-            composable(Screen.Projects.route) {
-                ProjectListScreen(
-                    viewModel = projectViewModel,
-                    onAddProjectToCart = { project, product ->
-                        cartViewModel.addToCart(product, project.unitsRequired, "Proyek: ${project.projectName} - ${project.roomName}")
-                        navController.navigate(Screen.Cart.route)
-                    }
-                )
-            }
-
+            // Keranjang Belanja
             composable(Screen.Cart.route) {
                 CartScreen(
                     viewModel = cartViewModel,
@@ -211,24 +270,26 @@ fun AppNavigation(
                         navController.navigate(Screen.Checkout.route)
                     },
                     onContinueShopping = {
-                        navController.navigate(Screen.Catalog.route)
+                        navController.navigate(Screen.Home.route)
                     }
                 )
             }
 
+            // Checkout
             composable(Screen.Checkout.route) {
                 CheckoutScreen(
                     checkoutViewModel = checkoutViewModel,
                     cartViewModel = cartViewModel,
                     onOrderCompleted = { orderId ->
                         navController.navigate(Screen.OrderSuccess.createRoute(orderId)) {
-                            popUpTo(Screen.Catalog.route)
+                            popUpTo(Screen.Home.route)
                         }
                     },
                     onBack = { navController.popBackStack() }
                 )
             }
 
+            // Order Success / Tiket Pickup
             composable(
                 route = Screen.OrderSuccess.route,
                 arguments = listOf(navArgument("orderId") { type = NavType.StringType })
@@ -238,8 +299,8 @@ fun AppNavigation(
                     orderId = orderId,
                     checkoutViewModel = checkoutViewModel,
                     onBackToCatalog = {
-                        navController.navigate(Screen.Catalog.route) {
-                            popUpTo(Screen.Catalog.route) { inclusive = true }
+                        navController.navigate(Screen.Home.route) {
+                            popUpTo(Screen.Home.route) { inclusive = true }
                         }
                     }
                 )

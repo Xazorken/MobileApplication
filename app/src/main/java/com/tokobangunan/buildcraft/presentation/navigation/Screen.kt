@@ -2,22 +2,29 @@ package com.tokobangunan.buildcraft.presentation.navigation
 
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Calculate
-import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.PersonOutline
 import androidx.compose.material.icons.filled.QrCodeScanner
-import androidx.compose.material.icons.filled.ShoppingBag
 import androidx.compose.material.icons.filled.ShoppingCart
+import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.ui.graphics.vector.ImageVector
 
 /**
- * Definisi rute navigasi aplikasi BuildCraft AR.
+ * Definisi rute navigasi aplikasi BuildCraft AR / BuildAR.
  */
 sealed class Screen(val route: String, val title: String, val icon: ImageVector? = null) {
-    data object Catalog : Screen("catalog", "Katalog", Icons.Default.ShoppingBag)
-    data object ARVisualizer : Screen("ar_visualizer", "AR", Icons.Default.Visibility)
+    data object Home : Screen("home", "Beranda", Icons.Default.Home)
+    data object Catalog : Screen("catalog", "Katalog", Icons.Default.GridView)
+    data object ARVisualizer : Screen("ar_visualizer", "AR Camera", Icons.Default.ViewInAr)
+    data object Projects : Screen("projects", "Proyekku", Icons.Default.FolderOpen)
+    data object Account : Screen("account", "Akun", Icons.Default.PersonOutline)
+
+    // Fitur Utilitas & Alur Belanja Tambahan
     data object Estimator : Screen("estimator", "Estimasi", Icons.Default.Calculate)
     data object Scanner : Screen("scanner", "Scan", Icons.Default.QrCodeScanner)
-    data object Projects : Screen("projects", "Proyek", Icons.Default.Folder)
     data object Cart : Screen("cart", "Keranjang", Icons.Default.ShoppingCart)
     data object Checkout : Screen("checkout", "Ambil Toko")
     data object OrderSuccess : Screen("order_success/{orderId}", "Tiket Pickup") {
@@ -26,12 +33,11 @@ sealed class Screen(val route: String, val title: String, val icon: ImageVector?
 
     companion object {
         val bottomNavItems = listOf(
+            Home,
             Catalog,
             ARVisualizer,
-            Estimator,
-            Scanner,
             Projects,
-            Cart
+            Account
         )
     }
 }
