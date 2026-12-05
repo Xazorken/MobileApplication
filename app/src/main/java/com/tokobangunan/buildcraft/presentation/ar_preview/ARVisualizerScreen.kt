@@ -2,10 +2,14 @@ package com.tokobangunan.buildcraft.presentation.ar_preview
 
 import android.view.ViewGroup
 import androidx.camera.core.CameraSelector
+import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -15,6 +19,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -41,12 +46,16 @@ import androidx.compose.material.icons.filled.AddShoppingCart
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Calculate
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Compare
 import androidx.compose.material.icons.filled.FormatPaint
 import androidx.compose.material.icons.filled.GridOn
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.Straighten
 import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -67,6 +76,7 @@ import androidx.compose.material3.TabRowDefaults.SecondaryIndicator
 import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -89,10 +99,13 @@ import com.tokobangunan.buildcraft.data.model.FurnitureItem
 import com.tokobangunan.buildcraft.data.model.Product
 import com.tokobangunan.buildcraft.data.model.RoomType
 import com.tokobangunan.buildcraft.data.model.SurfaceType
+import com.tokobangunan.buildcraft.domain.ar.ARFrameSurfaceAnalyzer
+import com.tokobangunan.buildcraft.domain.ar.AROrientationTracker
 import com.tokobangunan.buildcraft.domain.ar.ARSurfaceVisualizer
 import com.tokobangunan.buildcraft.presentation.theme.NavyBackground
 import java.text.NumberFormat
 import java.util.Locale
+import java.util.concurrent.Executors
 
 private val brandOrange = Color(0xFFFA5A2A)
 
@@ -110,8 +123,37 @@ fun ARVisualizerScreen(
     var showRoomSelectorDialog by remember { mutableStateOf(false) }
     var isBottomCardExpanded by remember { mutableStateOf(true) }
 
+    // Pelacak orientasi perangkat (Sensor Fusion) & Executor background untuk Computer Vision CameraX
+    val analysisExecutor = remember { Executors.newSingleThreadExecutor() }
+    val orientationTracker = remember(context) {
+        AROrientationTracker(context) { _, _ ->
+            // Sensor di-poll langsung oleh ARFrameSurfaceAnalyzer untuk sinkronisasi sempurna,
+            // sekaligus menjaga fallback jika frame kamera lambat
+        }
+    }
+
+    DisposableEffect(lifecycleOwner) {
+        orientationTracker.start()
+        onDispose {
+            orientationTracker.stop()
+            analysisExecutor.shutdown()
+        }
+    }
+
+    // Interpolasi 60fps yang sangat halus untuk garis batas Tembok vs Lantai & kemiringan horizon
+    val smoothedHorizonY by animateFloatAsState(
+        targetValue = state.adaptiveHorizonYNorm,
+        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        label = "adaptiveHorizonY"
+    )
+    val smoothedRollDeg by animateFloatAsState(
+        targetValue = state.rollDegrees,
+        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        label = "adaptiveRollDeg"
+    )
+
     Box(modifier = Modifier.fillMaxSize()) {
-        // 1. CameraX Live View
+        // 1. CameraX Live View + Real-Time Adaptive Surface Analyzer
         AndroidView(
             factory = { ctx ->
                 val previewView = PreviewView(ctx).apply {
@@ -128,10 +170,37 @@ fun ARVisualizerScreen(
                     val preview = Preview.Builder().build().also {
                         it.setSurfaceProvider(previewView.surfaceProvider)
                     }
+
+                    val imageAnalysis = ImageAnalysis.Builder()
+                        .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+                        .build()
+                        .also { analysis ->
+                            analysis.setAnalyzer(
+                                analysisExecutor,
+                                ARFrameSurfaceAnalyzer(orientationTracker) { result ->
+                                    ContextCompat.getMainExecutor(ctx).execute {
+                                        viewModel.updateAdaptiveTracking(
+                                            horizonYNorm = result.horizonYNorm,
+                                            rollDegrees = result.rollDegrees,
+                                            wallBrightness = result.wallBrightness,
+                                            floorBrightness = result.floorBrightness,
+                                            dominantSurface = result.dominantSurface,
+                                            planeConfidence = result.planeConfidence
+                                        )
+                                    }
+                                }
+                            )
+                        }
+
                     val cameraSelector = CameraSelector.DEFAULT_BACK_CAMERA
                     try {
                         cameraProvider.unbindAll()
-                        cameraProvider.bindToLifecycle(lifecycleOwner, cameraSelector, preview)
+                        cameraProvider.bindToLifecycle(
+                            lifecycleOwner,
+                            cameraSelector,
+                            preview,
+                            imageAnalysis
+                        )
                     } catch (_: Exception) {
                         // Fallback jika kamera perangkat tidak tersedia dalam emulator
                     }
@@ -142,7 +211,7 @@ fun ARVisualizerScreen(
             modifier = Modifier.fillMaxSize()
         )
 
-        // 2. Custom AR Hardware-Accelerated Canvas Overlay (Warna Cat, Grid Keramik, Proyeksi 3D Perabotan IKEA & Virtual Ruler)
+        // 2. Custom AR Hardware-Accelerated Canvas Overlay (Adaptive Tembok + Lantai, Proyeksi 3D Perabotan IKEA & Virtual Ruler Presisi)
         Canvas(
             modifier = Modifier
                 .fillMaxSize()
@@ -153,8 +222,36 @@ fun ARVisualizerScreen(
                         viewModel.onScreenTapped(normX, normY)
                     }
                 }
+                .pointerInput(Unit) {
+                    detectDragGestures(
+                        onDragStart = { startOffset ->
+                            viewModel.onDragStart(
+                                startOffset.x / size.width,
+                                startOffset.y / size.height
+                            )
+                        },
+                        onDrag = { change, _ ->
+                            change.consume()
+                            viewModel.onDragMove(
+                                change.position.x / size.width,
+                                change.position.y / size.height
+                            )
+                        },
+                        onDragEnd = {
+                            viewModel.onDragEnd()
+                        },
+                        onDragCancel = {
+                            viewModel.onDragEnd()
+                        }
+                    )
+                }
         ) {
-            ARSurfaceVisualizer.renderAROverlay(this, state)
+            ARSurfaceVisualizer.renderAROverlay(
+                drawScope = this,
+                state = state,
+                smoothedHorizonYNorm = smoothedHorizonY,
+                smoothedRollDegrees = smoothedRollDeg
+            )
         }
 
         // 3. Floating Top Bar: Frosted Glassmorphism AI Room Detection
@@ -197,20 +294,40 @@ fun ARVisualizerScreen(
                             )
                         }
 
-                        // Surface Switcher (Lantai / Dinding) & Simulation Toggle
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            IconButton(
-                                onClick = {
-                                    val next = if (state.surfaceType == SurfaceType.LANTAI) SurfaceType.DINDING else SurfaceType.LANTAI
-                                    viewModel.toggleSurfaceType(next)
-                                },
-                                modifier = Modifier.size(32.dp)
+                        // Surface Switcher (Auto Adaptive / Lantai / Dinding) & Simulation Toggle
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(Color(0xFF1E293B))
+                                    .border(1.dp, brandOrange.copy(alpha = 0.6f), RoundedCornerShape(8.dp))
+                                    .clickable { viewModel.cycleSurfaceMode() }
+                                    .padding(horizontal = 8.dp, vertical = 4.dp)
                             ) {
                                 Icon(
-                                    imageVector = if (state.surfaceType == SurfaceType.LANTAI) Icons.Default.GridOn else Icons.Default.FormatPaint,
-                                    contentDescription = "Ganti Surface",
+                                    imageVector = when {
+                                        state.isAdaptiveDualMode -> Icons.Default.ViewInAr
+                                        state.surfaceType == SurfaceType.LANTAI -> Icons.Default.GridOn
+                                        else -> Icons.Default.FormatPaint
+                                    },
+                                    contentDescription = "Ganti Mode Surface",
                                     tint = brandOrange,
-                                    modifier = Modifier.size(18.dp)
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = when {
+                                        state.isAdaptiveDualMode -> "Auto AR"
+                                        state.surfaceType == SurfaceType.LANTAI -> "Lantai"
+                                        else -> "Tembok"
+                                    },
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White
                                 )
                             }
 
@@ -222,13 +339,108 @@ fun ARVisualizerScreen(
                         }
                     }
 
-                    // Teks Heuristik AI Deteksi
+                    // Teks Heuristik AI Deteksi + Status Adaptive Horizon Real-Time
+                    val wallPct = (smoothedHorizonY * 100).toInt().coerceIn(5, 95)
+                    val floorPct = (100 - wallPct).coerceIn(5, 95)
+                    val trackingStatus = when {
+                        state.isPlaneLocked -> "Bidang Dikunci • Tembok $wallPct% | Lantai $floorPct% (Stabil)"
+                        state.isTrackingLive -> "Live Tracking • Tembok $wallPct% | Lantai $floorPct% (${(state.detectedPlaneConfidence * 100).toInt()}%)"
+                        else -> "AI Vision: ${state.detectedRoomFeatures} (${(state.detectedRoomConfidence * 100).toInt()}% akurat)"
+                    }
                     Text(
-                        text = "AI Vision: ${state.detectedRoomFeatures} (${(state.detectedRoomConfidence * 100).toInt()}% akurat)",
+                        text = trackingStatus,
                         fontSize = 10.sp,
-                        color = Color(0xFFCBD5E1),
+                        color = when {
+                            state.isPlaneLocked -> brandOrange
+                            state.isTrackingLive -> Color(0xFF06D6A0)
+                            else -> Color(0xFFCBD5E1)
+                        },
                         modifier = Modifier.padding(top = 2.dp)
                     )
+
+                    Spacer(modifier = Modifier.height(6.dp))
+
+                    // Toolbar Cepat AR: Kunci Bidang, Before/After Split, Kalibrasi Tinggi Kamera
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        // 1. Kunci Bidang (Plane Lock)
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(if (state.isPlaneLocked) brandOrange else Color(0xFF1E293B))
+                                .border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(8.dp))
+                                .clickable { viewModel.togglePlaneLock() }
+                                .padding(horizontal = 8.dp, vertical = 4.dp)
+                        ) {
+                            Icon(
+                                imageVector = if (state.isPlaneLocked) Icons.Default.Lock else Icons.Default.LockOpen,
+                                contentDescription = "Kunci Bidang",
+                                tint = Color.White,
+                                modifier = Modifier.size(13.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = if (state.isPlaneLocked) "Terkunci" else "Kunci Bidang",
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color.White
+                            )
+                        }
+
+                        // 2. Before / After Split Compare
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(if (state.isSplitCompareActive) Color(0xFF0284C7) else Color(0xFF1E293B))
+                                .border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(8.dp))
+                                .clickable { viewModel.toggleSplitCompare() }
+                                .padding(horizontal = 8.dp, vertical = 4.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Compare,
+                                contentDescription = "Before/After",
+                                tint = Color.White,
+                                modifier = Modifier.size(13.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = "Before/After",
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color.White
+                            )
+                        }
+
+                        // 3. Kalibrasi Tinggi Kamera (1.0m / 1.4m / 1.6m)
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(Color(0xFF1E293B))
+                                .border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(8.dp))
+                                .clickable { viewModel.cycleCameraHeight() }
+                                .padding(horizontal = 8.dp, vertical = 4.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Straighten,
+                                contentDescription = "Tinggi Kamera",
+                                tint = Color(0xFF06D6A0),
+                                modifier = Modifier.size(13.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = "HP ${state.cameraHeightM}m",
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color.White
+                            )
+                        }
+                    }
                 }
             }
 
@@ -320,32 +532,76 @@ fun ARVisualizerScreen(
             }
         }
 
-        // 5. AR Virtual Ruler Floating Badge
-        if (state.measuredDistanceM != null && !state.isFurniturePlacementActive) {
+        // 5. AR Virtual Ruler 2-Sisi Floating Badge (Panjang x Lebar = Luas m2)
+        if ((state.measuredDistanceM != null || state.measuredWidthM != null) && !state.isFurniturePlacementActive) {
+            val len = state.measuredDistanceM ?: 0.0
+            val wid = state.measuredWidthM
+            val areaM2 = if (wid != null && len > 0.0) String.format(Locale.US, "%.2f", len * wid) else null
+
             Card(
                 modifier = Modifier
-                    .align(Alignment.Center)
-                    .padding(bottom = 60.dp),
-                shape = RoundedCornerShape(12.dp),
+                    .align(Alignment.TopCenter)
+                    .statusBarsPadding()
+                    .padding(top = 114.dp, start = 14.dp, end = 14.dp),
+                shape = RoundedCornerShape(14.dp),
                 border = BorderStroke(1.dp, Color(0x40FFFFFF)),
-                colors = CardDefaults.cardColors(containerColor = Color(0xD90F766E))
+                colors = CardDefaults.cardColors(containerColor = Color(0xE60F172A))
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text(
-                        text = "Jarak Terukur: ${state.measuredDistanceM} meter",
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.White
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = buildString {
+                                append("P: ${state.measuredDistanceM ?: "-"}m")
+                                if (wid != null) {
+                                    append("  ×  L: ${wid}m")
+                                }
+                                if (areaM2 != null) {
+                                    append("  =  $areaM2 m²")
+                                }
+                            },
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White
+                        )
+                        Text(
+                            text = if (state.activeRulerAxis == 1) {
+                                "Mode: Ukur Panjang (Geser pin atau ketuk 'Ukur Lebar')"
+                            } else {
+                                "Mode: Ukur Lebar (Geser di lantai untuk garis L)"
+                            },
+                            fontSize = 9.sp,
+                            color = Color(0xFF94A3B8)
+                        )
+                    }
+
+                    // Toggle antara Ukur Panjang (1) vs Ukur Lebar (2)
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(if (state.activeRulerAxis == 2) Color(0xFF06D6A0) else brandOrange)
+                            .clickable {
+                                val nextAxis = if (state.activeRulerAxis == 1) 2 else 1
+                                viewModel.setActiveRulerAxis(nextAxis)
+                            }
+                            .padding(horizontal = 8.dp, vertical = 5.dp)
+                    ) {
+                        Text(
+                            text = if (state.activeRulerAxis == 1) "+ Ukur Lebar" else "Ukur Panjang",
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White
+                        )
+                    }
+
                     IconButton(
                         onClick = { viewModel.resetRuler() },
-                        modifier = Modifier.size(24.dp)
+                        modifier = Modifier.size(26.dp)
                     ) {
-                        Icon(Icons.Default.Refresh, contentDescription = "Reset Ruler", tint = Color.White)
+                        Icon(Icons.Default.Refresh, contentDescription = "Reset Ruler", tint = Color.White, modifier = Modifier.size(16.dp))
                     }
                 }
             }
@@ -432,23 +688,74 @@ fun ARVisualizerScreen(
                 ) {
                     Column(modifier = Modifier.padding(top = 10.dp)) {
                         if (selectedBottomTab == 0) {
-                            // TAB 0: KONTROL BAHAN BANGUNAN (CAT & KERAMIK)
+                            // TAB 0: KONTROL BAHAN BANGUNAN (CAT TEMBOK & KERAMIK LANTAI)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                FilterChip(
+                                    selected = state.surfaceType == SurfaceType.LANTAI,
+                                    onClick = { viewModel.toggleSurfaceType(SurfaceType.LANTAI) },
+                                    label = { Text("Keramik Lantai", fontSize = 10.sp) },
+                                    leadingIcon = {
+                                        Icon(Icons.Default.GridOn, contentDescription = null, modifier = Modifier.size(14.dp))
+                                    },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = brandOrange,
+                                        selectedLabelColor = Color.White,
+                                        selectedLeadingIconColor = Color.White,
+                                        containerColor = Color(0xFF1E293B),
+                                        labelColor = Color(0xFFCBD5E1)
+                                    ),
+                                    modifier = Modifier.height(28.dp)
+                                )
+                                FilterChip(
+                                    selected = state.surfaceType == SurfaceType.DINDING,
+                                    onClick = { viewModel.toggleSurfaceType(SurfaceType.DINDING) },
+                                    label = { Text("Cat Tembok", fontSize = 10.sp) },
+                                    leadingIcon = {
+                                        Icon(Icons.Default.FormatPaint, contentDescription = null, modifier = Modifier.size(14.dp))
+                                    },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = brandOrange,
+                                        selectedLabelColor = Color.White,
+                                        selectedLeadingIconColor = Color.White,
+                                        containerColor = Color(0xFF1E293B),
+                                        labelColor = Color(0xFFCBD5E1)
+                                    ),
+                                    modifier = Modifier.height(28.dp)
+                                )
+                            }
+
+                            Spacer(modifier = Modifier.height(8.dp))
+
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text("Pilihan Warna:", fontSize = 11.sp, color = Color.White)
+                                Text(
+                                    text = if (state.surfaceType == SurfaceType.DINDING) "Warna Cat:" else "Warna Keramik:",
+                                    fontSize = 11.sp,
+                                    color = Color.White
+                                )
                                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    listOf("#F4F1EA", "#1D3557", "#8A9A86", "#D7C4A5", "#B85D43", "#7D8285").forEach { hex ->
+                                    val palette = if (state.surfaceType == SurfaceType.DINDING) {
+                                        listOf("#E8EEF2", "#F4F1EA", "#DCE5DF", "#D8E2DC", "#EDE0D4", "#334155")
+                                    } else {
+                                        listOf("#E2D9C8", "#F4F1EA", "#D7C4A5", "#B85D43", "#7D8285", "#1D3557")
+                                    }
+                                    val activeHex = if (state.surfaceType == SurfaceType.DINDING) state.wallColorHex else state.floorColorHex
+                                    palette.forEach { hex ->
                                         val color = try { Color(android.graphics.Color.parseColor(hex)) } catch (_: Exception) { Color.Gray }
                                         Box(
                                             modifier = Modifier
                                                 .size(24.dp)
                                                 .clip(CircleShape)
                                                 .background(color)
-                                                .border(if (state.colorHex == hex) 2.dp else 0.dp, brandOrange, CircleShape)
-                                                .pointerInput(Unit) {
+                                                .border(if (activeHex == hex) 2.dp else 0.dp, brandOrange, CircleShape)
+                                                .pointerInput(state.surfaceType) {
                                                     detectTapGestures { viewModel.updateColor(hex) }
                                                 }
                                         )
@@ -476,8 +783,9 @@ fun ARVisualizerScreen(
                                 onClick = {
                                     val product = state.selectedProduct
                                     if (product != null) {
-                                        val measured = state.measuredDistanceM ?: 4.0
-                                        onTransferToEstimator(product, measured, 3.0)
+                                        val length = state.measuredDistanceM ?: 4.0
+                                        val width = state.measuredWidthM ?: 3.0
+                                        onTransferToEstimator(product, width, length)
                                     }
                                 },
                                 modifier = Modifier.fillMaxWidth(),
@@ -488,10 +796,13 @@ fun ARVisualizerScreen(
                                 Icon(Icons.Default.Calculate, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(
-                                    text = if (state.measuredDistanceM != null) {
-                                        "Pakai Ukuran AR (${state.measuredDistanceM}m) di Estimator"
-                                    } else {
-                                        "Hitung Biaya Material Ini"
+                                    text = when {
+                                        state.measuredDistanceM != null && state.measuredWidthM != null ->
+                                            "Pakai ${state.measuredDistanceM}m × ${state.measuredWidthM}m di Estimator"
+                                        state.measuredDistanceM != null ->
+                                            "Pakai Ukuran AR (${state.measuredDistanceM}m) di Estimator"
+                                        else ->
+                                            "Hitung Biaya Material Ini"
                                     },
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold

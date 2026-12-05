@@ -37,8 +37,10 @@ class ARVisualizerViewModel(
                 selectedProduct = product,
                 surfaceType = product.surfaceType,
                 colorHex = product.colorHex,
-                tileWidthCm = product.tileDimensionWidthCm ?: 60,
-                tileLengthCm = product.tileDimensionLengthCm ?: 60,
+                wallColorHex = if (product.surfaceType == SurfaceType.DINDING) product.colorHex else current.wallColorHex,
+                floorColorHex = if (product.surfaceType == SurfaceType.LANTAI) product.colorHex else current.floorColorHex,
+                tileWidthCm = product.tileDimensionWidthCm ?: current.tileWidthCm,
+                tileLengthCm = product.tileDimensionLengthCm ?: current.tileLengthCm,
                 texturePattern = product.texturePattern
             )
         }
@@ -46,11 +48,125 @@ class ARVisualizerViewModel(
     }
 
     fun toggleSurfaceType(surfaceType: SurfaceType) {
-        _uiState.update { it.copy(surfaceType = surfaceType) }
+        _uiState.update { current ->
+            current.copy(
+                surfaceType = surfaceType,
+                colorHex = if (surfaceType == SurfaceType.DINDING) current.wallColorHex else current.floorColorHex
+            )
+        }
+    }
+
+    /**
+     * Berganti mode permukaan AR:
+     * 1. Auto Adaptif (Tembok + Lantai sekaligus)
+     * 2. Fokus Lantai Keramik
+     * 3. Fokus Cat Tembok
+     */
+    fun cycleSurfaceMode() {
+        _uiState.update { current ->
+            when {
+                current.isAdaptiveDualMode -> current.copy(
+                    isAdaptiveDualMode = false,
+                    surfaceType = SurfaceType.LANTAI,
+                    colorHex = current.floorColorHex
+                )
+                current.surfaceType == SurfaceType.LANTAI -> current.copy(
+                    isAdaptiveDualMode = false,
+                    surfaceType = SurfaceType.DINDING,
+                    colorHex = current.wallColorHex
+                )
+                else -> current.copy(
+                    isAdaptiveDualMode = true
+                )
+            }
+        }
+    }
+
+    fun setAdaptiveDualMode(enabled: Boolean) {
+        _uiState.update { it.copy(isAdaptiveDualMode = enabled) }
+    }
+
+    fun togglePlaneLock() {
+        _uiState.update { it.copy(isPlaneLocked = !it.isPlaneLocked) }
+    }
+
+    fun cycleCameraHeight() {
+        _uiState.update { current ->
+            val nextHeight = when (current.cameraHeightM) {
+                1.40 -> 1.60
+                1.60 -> 1.00
+                else -> 1.40
+            }
+            val newLen = if (current.rulerPointA != null && current.rulerPointB != null) {
+                ARMeasurementHelper.estimatePhysicalDistance(
+                    current.rulerPointA.first, current.rulerPointA.second,
+                    current.rulerPointB.first, current.rulerPointB.second,
+                    current.adaptiveHorizonYNorm, nextHeight
+                )
+            } else current.measuredDistanceM
+
+            val newWid = if (current.rulerWidthPointA != null && current.rulerWidthPointB != null) {
+                ARMeasurementHelper.estimatePhysicalDistance(
+                    current.rulerWidthPointA.first, current.rulerWidthPointA.second,
+                    current.rulerWidthPointB.first, current.rulerWidthPointB.second,
+                    current.adaptiveHorizonYNorm, nextHeight
+                )
+            } else current.measuredWidthM
+
+            current.copy(
+                cameraHeightM = nextHeight,
+                measuredDistanceM = newLen,
+                measuredWidthM = newWid
+            )
+        }
+    }
+
+    fun toggleSplitCompare() {
+        _uiState.update { it.copy(isSplitCompareActive = !it.isSplitCompareActive) }
+    }
+
+    fun setActiveRulerAxis(axis: Int) {
+        _uiState.update { it.copy(activeRulerAxis = axis.coerceIn(1, 2)) }
+    }
+
+    fun updateAdaptiveTracking(
+        horizonYNorm: Float,
+        rollDegrees: Float,
+        wallBrightness: Float,
+        floorBrightness: Float,
+        dominantSurface: SurfaceType,
+        planeConfidence: Float
+    ) {
+        _uiState.update { current ->
+            if (current.isPlaneLocked) {
+                // Jika bidang dikunci, pertahankan horizon & roll tetap stabil; hanya update kecerahan
+                current.copy(
+                    wallBrightness = wallBrightness,
+                    floorBrightness = floorBrightness,
+                    isTrackingLive = true
+                )
+            } else {
+                current.copy(
+                    adaptiveHorizonYNorm = horizonYNorm,
+                    rollDegrees = rollDegrees,
+                    wallBrightness = wallBrightness,
+                    floorBrightness = floorBrightness,
+                    detectedDominantSurface = dominantSurface,
+                    detectedPlaneConfidence = planeConfidence,
+                    isTrackingLive = true
+                )
+            }
+        }
     }
 
     fun updateColor(hex: String) {
-        _uiState.update { it.copy(colorHex = hex) }
+        _uiState.update { current ->
+            current.copy(
+                colorHex = hex,
+                wallColorHex = if (current.surfaceType == SurfaceType.DINDING) hex else current.wallColorHex,
+                floorColorHex = if (current.surfaceType == SurfaceType.LANTAI) hex else current.floorColorHex
+            )
+        }
         refreshRecommendations()
     }
 
@@ -184,36 +300,201 @@ class ARVisualizerViewModel(
         }
     }
 
-    // ==================== AR VIRTUAL RULER ====================
+    // ==================== AR VIRTUAL RULER 2-SISI & GESTURE PRESISI ====================
+
+    private var activeDragTarget: String? = null // "SPLIT", "A1", "B1", "A2", "B2", atau "FURNITURE"
 
     fun onScreenTapped(normalizedX: Float, normalizedY: Float) {
         val state = _uiState.value
+        val x = normalizedX.coerceIn(0.03f, 0.97f)
+        val y = normalizedY.coerceIn(0.10f, 0.90f)
         if (state.isFurniturePlacementActive) {
-            // Jika mode penempatan perabotan aktif, sentuhan di layar memindahkan posisi perabotan
-            moveVirtualFurniture(normalizedX, normalizedY)
+            moveVirtualFurniture(x, y)
         } else {
-            // Mode AR Ruler
-            onScreenTappedForRuler(normalizedX, normalizedY)
+            onScreenTappedForRuler(x, y)
+        }
+    }
+
+    fun onDragStart(normalizedX: Float, normalizedY: Float) {
+        val state = _uiState.value
+        val x = normalizedX.coerceIn(0.03f, 0.97f)
+        val y = normalizedY.coerceIn(0.10f, 0.90f)
+
+        // Prioritas 1: Geser tirai Before/After jika aktif dan sentuhan dekat garis pemisah
+        if (state.isSplitCompareActive && kotlin.math.abs(x - state.splitPositionNorm) <= 0.085f) {
+            activeDragTarget = "SPLIT"
+            _uiState.update { it.copy(splitPositionNorm = x.coerceIn(0.08f, 0.92f)) }
+            return
+        }
+
+        // Prioritas 2: Pindahkan perabotan 3D jika mode furniture aktif
+        if (state.isFurniturePlacementActive) {
+            activeDragTarget = "FURNITURE"
+            moveVirtualFurniture(x, y)
+            return
+        }
+
+        val hitRadius = 0.095f
+
+        // Cek apakah sentuhan dekat salah satu pin penggaris yang sudah ada (Panjang / Lebar)
+        val candidates = listOfNotNull(
+            state.rulerPointA?.let { "A1" to kotlin.math.hypot((x - it.first).toDouble(), (y - it.second).toDouble()) },
+            state.rulerPointB?.let { "B1" to kotlin.math.hypot((x - it.first).toDouble(), (y - it.second).toDouble()) },
+            state.rulerWidthPointA?.let { "A2" to kotlin.math.hypot((x - it.first).toDouble(), (y - it.second).toDouble()) },
+            state.rulerWidthPointB?.let { "B2" to kotlin.math.hypot((x - it.first).toDouble(), (y - it.second).toDouble()) }
+        )
+        val nearest = candidates.minByOrNull { it.second }
+
+        if (nearest != null && nearest.second <= hitRadius) {
+            activeDragTarget = nearest.first
+            updateRulerPin(nearest.first, x, y)
+        } else {
+            // Mulai pengukuran baru pada sumbu aktif (1 = Panjang, 2 = Lebar) dengan swipe
+            if (state.activeRulerAxis == 1) {
+                activeDragTarget = "B1"
+                _uiState.update { s ->
+                    s.copy(rulerPointA = Pair(x, y), rulerPointB = Pair(x, y), measuredDistanceM = 0.0)
+                }
+            } else {
+                activeDragTarget = "B2"
+                _uiState.update { s ->
+                    s.copy(rulerWidthPointA = Pair(x, y), rulerWidthPointB = Pair(x, y), measuredWidthM = 0.0)
+                }
+            }
+        }
+    }
+
+    fun onDragMove(normalizedX: Float, normalizedY: Float) {
+        val x = normalizedX.coerceIn(0.03f, 0.97f)
+        val y = normalizedY.coerceIn(0.10f, 0.90f)
+
+        when (activeDragTarget) {
+            "SPLIT" -> _uiState.update { it.copy(splitPositionNorm = x.coerceIn(0.08f, 0.92f)) }
+            "FURNITURE" -> moveVirtualFurniture(x, y)
+            "A1", "B1", "A2", "B2" -> updateRulerPin(activeDragTarget!!, x, y)
+        }
+    }
+
+    fun onDragEnd() {
+        if (activeDragTarget != null) {
+            activeDragTarget = null
+            refreshRecommendations()
+        }
+    }
+
+    private fun updateRulerPin(pin: String, x: Float, y: Float) {
+        _uiState.update { state ->
+            when (pin) {
+                "A1", "B1" -> {
+                    val newA = if (pin == "A1") Pair(x, y) else state.rulerPointA
+                    val newB = if (pin == "B1") Pair(x, y) else state.rulerPointB
+                    val dist = if (newA != null && newB != null) {
+                        ARMeasurementHelper.estimatePhysicalDistance(
+                            newA.first, newA.second, newB.first, newB.second,
+                            state.adaptiveHorizonYNorm, state.cameraHeightM
+                        )
+                    } else null
+                    state.copy(rulerPointA = newA, rulerPointB = newB, measuredDistanceM = dist)
+                }
+                else -> {
+                    val newA = if (pin == "A2") Pair(x, y) else state.rulerWidthPointA
+                    val newB = if (pin == "B2") Pair(x, y) else state.rulerWidthPointB
+                    val dist = if (newA != null && newB != null) {
+                        ARMeasurementHelper.estimatePhysicalDistance(
+                            newA.first, newA.second, newB.first, newB.second,
+                            state.adaptiveHorizonYNorm, state.cameraHeightM
+                        )
+                    } else null
+                    state.copy(rulerWidthPointA = newA, rulerWidthPointB = newB, measuredWidthM = dist)
+                }
+            }
         }
     }
 
     private fun onScreenTappedForRuler(normalizedX: Float, normalizedY: Float) {
         _uiState.update { state ->
-            if (state.rulerPointA == null) {
-                state.copy(rulerPointA = Pair(normalizedX, normalizedY), rulerPointB = null, measuredDistanceM = null)
-            } else if (state.rulerPointB == null) {
-                val pA = state.rulerPointA
-                val distance = ARMeasurementHelper.estimatePhysicalDistance(pA.first, pA.second, normalizedX, normalizedY)
-                state.copy(rulerPointB = Pair(normalizedX, normalizedY), measuredDistanceM = distance)
+            if (state.activeRulerAxis == 1) {
+                if (state.rulerPointA == null) {
+                    state.copy(rulerPointA = Pair(normalizedX, normalizedY), rulerPointB = null, measuredDistanceM = null)
+                } else if (state.rulerPointB == null) {
+                    val pA = state.rulerPointA
+                    val distance = ARMeasurementHelper.estimatePhysicalDistance(
+                        pA.first, pA.second, normalizedX, normalizedY,
+                        state.adaptiveHorizonYNorm, state.cameraHeightM
+                    )
+                    state.copy(rulerPointB = Pair(normalizedX, normalizedY), measuredDistanceM = distance)
+                } else {
+                    val pA = state.rulerPointA
+                    val pB = state.rulerPointB
+                    val hitRadius = 0.095
+                    val distA = kotlin.math.hypot((normalizedX - pA.first).toDouble(), (normalizedY - pA.second).toDouble())
+                    val distB = kotlin.math.hypot((normalizedX - pB.first).toDouble(), (normalizedY - pB.second).toDouble())
+                    when {
+                        distA <= hitRadius && distA <= distB -> {
+                            val d = ARMeasurementHelper.estimatePhysicalDistance(
+                                normalizedX, normalizedY, pB.first, pB.second, state.adaptiveHorizonYNorm, state.cameraHeightM
+                            )
+                            state.copy(rulerPointA = Pair(normalizedX, normalizedY), measuredDistanceM = d)
+                        }
+                        distB <= hitRadius -> {
+                            val d = ARMeasurementHelper.estimatePhysicalDistance(
+                                pA.first, pA.second, normalizedX, normalizedY, state.adaptiveHorizonYNorm, state.cameraHeightM
+                            )
+                            state.copy(rulerPointB = Pair(normalizedX, normalizedY), measuredDistanceM = d)
+                        }
+                        else -> state.copy(rulerPointA = Pair(normalizedX, normalizedY), rulerPointB = null, measuredDistanceM = null)
+                    }
+                }
             } else {
-                state.copy(rulerPointA = Pair(normalizedX, normalizedY), rulerPointB = null, measuredDistanceM = null)
+                // Sumbu 2: Lebar
+                if (state.rulerWidthPointA == null) {
+                    state.copy(rulerWidthPointA = Pair(normalizedX, normalizedY), rulerWidthPointB = null, measuredWidthM = null)
+                } else if (state.rulerWidthPointB == null) {
+                    val pA = state.rulerWidthPointA
+                    val distance = ARMeasurementHelper.estimatePhysicalDistance(
+                        pA.first, pA.second, normalizedX, normalizedY,
+                        state.adaptiveHorizonYNorm, state.cameraHeightM
+                    )
+                    state.copy(rulerWidthPointB = Pair(normalizedX, normalizedY), measuredWidthM = distance)
+                } else {
+                    val pA = state.rulerWidthPointA
+                    val pB = state.rulerWidthPointB
+                    val hitRadius = 0.095
+                    val distA = kotlin.math.hypot((normalizedX - pA.first).toDouble(), (normalizedY - pA.second).toDouble())
+                    val distB = kotlin.math.hypot((normalizedX - pB.first).toDouble(), (normalizedY - pB.second).toDouble())
+                    when {
+                        distA <= hitRadius && distA <= distB -> {
+                            val d = ARMeasurementHelper.estimatePhysicalDistance(
+                                normalizedX, normalizedY, pB.first, pB.second, state.adaptiveHorizonYNorm, state.cameraHeightM
+                            )
+                            state.copy(rulerWidthPointA = Pair(normalizedX, normalizedY), measuredWidthM = d)
+                        }
+                        distB <= hitRadius -> {
+                            val d = ARMeasurementHelper.estimatePhysicalDistance(
+                                pA.first, pA.second, normalizedX, normalizedY, state.adaptiveHorizonYNorm, state.cameraHeightM
+                            )
+                            state.copy(rulerWidthPointB = Pair(normalizedX, normalizedY), measuredWidthM = d)
+                        }
+                        else -> state.copy(rulerWidthPointA = Pair(normalizedX, normalizedY), rulerWidthPointB = null, measuredWidthM = null)
+                    }
+                }
             }
         }
         refreshRecommendations()
     }
 
     fun resetRuler() {
-        _uiState.update { it.copy(rulerPointA = null, rulerPointB = null, measuredDistanceM = null) }
+        _uiState.update {
+            it.copy(
+                activeRulerAxis = 1,
+                rulerPointA = null,
+                rulerPointB = null,
+                measuredDistanceM = null,
+                rulerWidthPointA = null,
+                rulerWidthPointB = null,
+                measuredWidthM = null
+            )
+        }
         refreshRecommendations()
     }
 }
