@@ -1,7 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- Palet Figma BuildCraft AR: canvas #F3F6F5, ikon status bar gelap -->
     <style name="Theme.BuildCraftAR" parent="android:Theme.Material.Light.NoActionBar">
-        <item name="android:statusBarColor">#0F172A</item>
-        <item name="android:navigationBarColor">#0F172A</item>
+        <item name="android:statusBarColor">#F3F6F5</item>
+        <item name="android:navigationBarColor">#F3F6F5</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:windowBackground">@color/canvas</item>
     </style>
 </resources>

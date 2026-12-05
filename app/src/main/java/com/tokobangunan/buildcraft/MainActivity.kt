@@ -21,7 +21,7 @@ import com.tokobangunan.buildcraft.presentation.navigation.AppNavigation
 import com.tokobangunan.buildcraft.presentation.projects.ProjectViewModel
 import com.tokobangunan.buildcraft.presentation.scanner.ScannerViewModel
 import com.tokobangunan.buildcraft.presentation.theme.BuildCraftARTheme
-import com.tokobangunan.buildcraft.presentation.theme.NavyBackground
+import com.tokobangunan.buildcraft.presentation.theme.Canvas
 
 class MainActivity : ComponentActivity() {
 
@@ -86,7 +86,7 @@ class MainActivity : ComponentActivity() {
             BuildCraftARTheme {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
-                    color = NavyBackground
+                    color = Canvas
                 ) {
                     AppNavigation(
                         catalogViewModel = catalogViewModel,

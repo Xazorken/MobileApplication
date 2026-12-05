@@ -1,54 +1,59 @@
 package com.tokobangunan.buildcraft.presentation.theme
 
-import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.Shapes
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 
-private val DarkColorScheme = darkColorScheme(
-    primary = AmberPrimary,
-    onPrimary = NavyBackground,
-    primaryContainer = AmberDark,
-    onPrimaryContainer = Color.White,
-    secondary = AccentTeal,
-    onSecondary = Color.Black,
-    background = NavyBackground,
-    onBackground = TextPrimary,
-    surface = SlateCard,
-    onSurface = TextPrimary,
-    surfaceVariant = SlateBorder,
-    onSurfaceVariant = TextSecondary,
-    outline = SlateBorder
+private val BuildCraftColorScheme = lightColorScheme(
+    primary = Forest,
+    onPrimary = TextOnDark,
+    primaryContainer = Sage50,
+    onPrimaryContainer = Sage800,
+    secondary = Sage600,
+    onSecondary = TextOnDark,
+    secondaryContainer = Sage50,
+    onSecondaryContainer = Sage800,
+    tertiary = Sand,
+    onTertiary = TextOnDark,
+    background = Canvas,
+    onBackground = TextPrimaryDs,
+    surface = Surface,
+    onSurface = TextPrimaryDs,
+    surfaceVariant = Sage50,
+    onSurfaceVariant = TextSecondaryDs,
+    surfaceContainer = Surface,
+    surfaceContainerHigh = Surface,
+    surfaceContainerLow = Canvas,
+    outline = Border,
+    outlineVariant = Border,
+    error = Color(0xFFB3261E),
 )
 
-private val LightColorScheme = lightColorScheme(
-    primary = AmberDark,
-    onPrimary = Color.White,
-    primaryContainer = AmberPrimary,
-    onPrimaryContainer = NavyBackground,
-    secondary = AccentTeal,
-    onSecondary = Color.White,
-    background = SurfaceLight,
-    onBackground = TextLightPrimary,
-    surface = CardLight,
-    onSurface = TextLightPrimary,
-    surfaceVariant = Color(0xFFE2E8F0),
-    onSurfaceVariant = TextLightSecondary,
-    outline = Color(0xFFCBD5E1)
+private val BuildCraftShapes = Shapes(
+    extraSmall = RoundedCornerShape(Radius.sm),
+    small = RoundedCornerShape(Radius.md),
+    medium = RoundedCornerShape(Radius.lg),
+    large = RoundedCornerShape(Radius.xl),
+    extraLarge = RoundedCornerShape(Radius.xl),
 )
 
+/**
+ * Tema BuildCraft AR (Figma): latar canvas sage terang, aksi hijau "forest".
+ * Parameter [darkTheme] dipertahankan untuk kompatibilitas pemanggil lama, tetapi desain
+ * Figma hanya mendefinisikan mode terang.
+ */
 @Composable
 fun BuildCraftARTheme(
-    darkTheme: Boolean = true, // Default industrial dark theme untuk toko bangunan
+    @Suppress("UNUSED_PARAMETER") darkTheme: Boolean = false,
     content: @Composable () -> Unit
 ) {
-    val colorScheme = if (darkTheme) DarkColorScheme else LightColorScheme
-
     MaterialTheme(
-        colorScheme = colorScheme,
+        colorScheme = BuildCraftColorScheme,
         typography = Typography,
+        shapes = BuildCraftShapes,
         content = content
     )
 }

@@ -8,4 +8,7 @@
     <color name="surface_card">#FFFFFF</color>
     <color name="accent_teal">#06D6A0</color>
     <color name="danger_red">#EF476F</color>
+    <!-- Figma BuildCraft AR -->
+    <color name="canvas">#F3F6F5</color>
+    <color name="forest">#1E3B34</color>
 </resources>
