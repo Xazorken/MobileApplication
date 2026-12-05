@@ -5,10 +5,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
@@ -32,9 +34,11 @@ import com.tokobangunan.buildcraft.presentation.checkout.OrderSuccessScreen
 import com.tokobangunan.buildcraft.presentation.components.AppIcons
 import com.tokobangunan.buildcraft.presentation.components.BottomNavItem
 import com.tokobangunan.buildcraft.presentation.components.FloatingBottomNav
+import com.tokobangunan.buildcraft.presentation.components.Intents
 import com.tokobangunan.buildcraft.presentation.estimator.EstimatorScreen
 import com.tokobangunan.buildcraft.presentation.estimator.EstimatorViewModel
 import com.tokobangunan.buildcraft.presentation.home.HomeScreen
+import com.tokobangunan.buildcraft.presentation.product_detail.ProductDetailScreen
 import com.tokobangunan.buildcraft.presentation.projects.ProjectListScreen
 import com.tokobangunan.buildcraft.presentation.projects.ProjectViewModel
 import com.tokobangunan.buildcraft.presentation.scanner.ScannerScreen
@@ -82,6 +86,7 @@ fun AppNavigation(
     val cartCount by cartViewModel.totalItemCount.collectAsState()
     val catalogProducts by catalogViewModel.products.collectAsState()
     val arState by arViewModel.uiState.collectAsState()
+    val context = LocalContext.current
 
     /** Buka layar AR dengan material/perabotan awal sesuai mode. */
     fun openAR(mode: ARMode) {
@@ -111,12 +116,34 @@ fun AppNavigation(
                     cartItemCount = cartCount,
                     onStartDesign = ::openAR,
                     onOpenFurniture = { furniture ->
-                        arViewModel.selectFurnitureForARPlacement(furniture)
-                        navController.navigateToTab(Screen.ARVisualizer.route)
+                        navController.navigate(Screen.FurnitureDetail.createRoute(furniture.id))
                     },
                     onSeeAllFavorites = { openAR(ARMode.PERABOTAN) },
                     onOpenCart = { navController.navigate(Screen.Cart.route) }
                 )
+            }
+
+            // Detail Produk — Figma 02 · Detail Produk (perabotan IKEA)
+            composable(
+                route = Screen.FurnitureDetail.route,
+                arguments = listOf(navArgument("furnitureId") { type = NavType.StringType })
+            ) { entry ->
+                val id = entry.arguments?.getString("furnitureId")
+                val furniture = arState.recommendedFurniture.firstOrNull { it.id == id }
+                    ?: arState.selectedFurniture?.takeIf { it.id == id }
+                if (furniture == null) {
+                    LaunchedEffect(id) { navController.popBackStack() }
+                } else {
+                    ProductDetailScreen(
+                        furniture = furniture,
+                        onBack = { navController.popBackStack() },
+                        onTryInAR = {
+                            arViewModel.selectFurnitureForARPlacement(it)
+                            navController.navigateToTab(Screen.ARVisualizer.route)
+                        },
+                        onOpenStores = { Intents.openMapsSearch(context, "toko furnitur terdekat") }
+                    )
+                }
             }
 
             // 2. Katalog

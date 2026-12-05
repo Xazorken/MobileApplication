@@ -1,0 +1,347 @@
+package com.tokobangunan.buildcraft.presentation.product_detail
+
+import androidx.annotation.DrawableRes
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.tokobangunan.buildcraft.R
+import com.tokobangunan.buildcraft.data.model.FurnitureItem
+import com.tokobangunan.buildcraft.data.model.RoomType
+import com.tokobangunan.buildcraft.presentation.components.AppIconButton
+import com.tokobangunan.buildcraft.presentation.components.AppIcons
+import com.tokobangunan.buildcraft.presentation.components.AppTopBar
+import com.tokobangunan.buildcraft.presentation.components.FurnitureImage
+import com.tokobangunan.buildcraft.presentation.components.IconButtonStyle
+import com.tokobangunan.buildcraft.presentation.components.Intents
+import com.tokobangunan.buildcraft.presentation.components.displayName
+import com.tokobangunan.buildcraft.presentation.components.formatRupiah
+import com.tokobangunan.buildcraft.presentation.components.formatRupiahShort
+import com.tokobangunan.buildcraft.presentation.components.parseHexColor
+import com.tokobangunan.buildcraft.presentation.components.typeLabel
+import com.tokobangunan.buildcraft.presentation.stores.Store
+import com.tokobangunan.buildcraft.presentation.stores.StoreData
+import com.tokobangunan.buildcraft.presentation.stores.StoreStock
+import com.tokobangunan.buildcraft.presentation.theme.AppText
+import com.tokobangunan.buildcraft.presentation.theme.Canvas
+import com.tokobangunan.buildcraft.presentation.theme.Forest
+import com.tokobangunan.buildcraft.presentation.theme.ForestSoft
+import com.tokobangunan.buildcraft.presentation.theme.Radius
+import com.tokobangunan.buildcraft.presentation.theme.Sand
+import com.tokobangunan.buildcraft.presentation.theme.Surface
+import com.tokobangunan.buildcraft.presentation.theme.TextOnDark
+import com.tokobangunan.buildcraft.presentation.theme.TextPrimaryDs
+import com.tokobangunan.buildcraft.presentation.theme.TextSecondaryDs
+import java.util.Locale
+
+/** Foto ruangan Figma sebagai latar hero sesuai kategori ruangan perabotan. */
+@DrawableRes
+private fun heroRoomPhoto(room: RoomType): Int = when (room) {
+    RoomType.RUANG_TAMU -> R.drawable.img_room_living
+    RoomType.DAPUR -> R.drawable.img_room_dining
+    else -> R.drawable.img_room_chair
+}
+
+/**
+ * Detail Produk — Figma "02 · Detail Produk" (4:209), untuk perabotan IKEA.
+ */
+@Composable
+fun ProductDetailScreen(
+    furniture: FurnitureItem,
+    onBack: () -> Unit,
+    onTryInAR: (FurnitureItem) -> Unit,
+    onOpenStores: () -> Unit,
+) {
+    val context = LocalContext.current
+    var isFavorite by rememberSaveable(furniture.id) { mutableStateOf(false) }
+    val stores = StoreData.storesSelling(StoreStock.PERABOTAN)
+
+    Box(modifier = Modifier.fillMaxSize().background(Canvas)) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(bottom = 104.dp)
+        ) {
+            AppTopBar(
+                title = "Detail Produk",
+                onBack = onBack,
+                modifier = Modifier.padding(top = 4.dp)
+            ) {
+                AppIconButton(
+                    icon = AppIcons.Share, contentDescription = "Bagikan",
+                    onClick = {
+                        Intents.shareText(
+                            context,
+                            "${furniture.displayName()} (${furniture.typeLabel()}) — ${formatRupiah(furniture.price)}\n" +
+                                "Coba di ruanganmu dengan BuildCraft AR."
+                        )
+                    },
+                    style = IconButtonStyle.Light, size = 42.dp
+                )
+                AppIconButton(
+                    icon = if (isFavorite) AppIcons.HeartFilled else AppIcons.Heart,
+                    contentDescription = if (isFavorite) "Hapus dari favorit" else "Tambah ke favorit",
+                    onClick = { isFavorite = !isFavorite },
+                    style = IconButtonStyle.Light, size = 42.dp,
+                    tint = if (isFavorite) Sand else null
+                )
+            }
+
+            HeroSection(furniture)
+
+            SpecChips(furniture)
+
+            NearbyStores(
+                stores = stores,
+                onStoreClick = { Intents.openMapsSearch(context, it.name) },
+                onSeeAll = onOpenStores
+            )
+        }
+
+        PriceBar(
+            price = furniture.price,
+            onTryInAR = { onTryInAR(furniture) },
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(start = 16.dp, end = 16.dp, bottom = 20.dp)
+        )
+    }
+}
+
+@Composable
+private fun HeroSection(furniture: FurnitureItem) {
+    Box(
+        modifier = Modifier
+            .padding(horizontal = 16.dp)
+            .fillMaxWidth()
+            .height(400.dp)
+            .clip(RoundedCornerShape(Radius.sheet))
+    ) {
+        Image(
+            painter = painterResource(heroRoomPhoto(furniture.roomCategory)),
+            contentDescription = "Contoh ruangan ${furniture.roomCategory.displayName}",
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize()
+        )
+        // AR badge
+        Row(
+            modifier = Modifier
+                .padding(14.dp)
+                .clip(Radius.Pill)
+                .background(Surface.copy(alpha = 0.88f))
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(AppIcons.Cube, contentDescription = null, tint = Forest, modifier = Modifier.size(14.dp))
+            Text("Model 3D tersedia", style = AppText.Caption, color = Forest)
+        }
+        // Info card (glass terang)
+        Row(
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .padding(12.dp)
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(Radius.card))
+                .background(Surface.copy(alpha = 0.86f))
+                .padding(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(Modifier.size(92.dp).clip(RoundedCornerShape(Radius.lg))) {
+                FurnitureImage(furniture, iconSize = 32.dp)
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    text = furniture.name.uppercase(Locale.ROOT),
+                    style = AppText.DisplayM,
+                    color = TextPrimaryDs,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = "${furniture.typeLabel()} • ${furniture.roomCategory.displayName}",
+                    style = AppText.BodyS,
+                    color = TextSecondaryDs,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Row(
+                    modifier = Modifier.padding(top = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    // Varian warna: data hanya punya satu warna → satu swatch terpilih.
+                    Box(
+                        Modifier
+                            .size(18.dp)
+                            .border(1.5.dp, Forest, CircleShape)
+                            .padding(3.dp)
+                            .clip(CircleShape)
+                            .background(parseHexColor(furniture.colorHex))
+                    )
+                    Text(furniture.color, style = AppText.Caption, color = TextSecondaryDs, maxLines = 1)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SpecChips(furniture: FurnitureItem) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
+            .padding(start = 16.dp, end = 16.dp, top = 14.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        SpecChip(AppIcons.Ruler, "${furniture.widthCm} × ${furniture.depthCm} × ${furniture.heightCm} cm")
+        SpecChip(AppIcons.Layers, furniture.material.substringBefore(",").trim())
+        SpecChip(
+            AppIcons.Star,
+            String.format(Locale("in", "ID"), "%.1f (%d)", furniture.rating, furniture.reviewCount)
+        )
+    }
+}
+
+@Composable
+private fun SpecChip(icon: ImageVector, text: String) {
+    Row(
+        modifier = Modifier
+            .clip(Radius.Pill)
+            .background(Surface)
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(icon, contentDescription = null, tint = TextPrimaryDs, modifier = Modifier.size(14.dp))
+        Text(text, style = AppText.Caption, color = TextPrimaryDs, maxLines = 1)
+    }
+}
+
+@Composable
+private fun NearbyStores(stores: List<Store>, onStoreClick: (Store) -> Unit, onSeeAll: () -> Unit) {
+    Column(
+        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .heightIn(min = 48.dp)
+                .clip(Radius.Pill)
+                .clickable(role = Role.Button, onClick = onSeeAll),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(AppIcons.MapPin, contentDescription = null, tint = TextPrimaryDs, modifier = Modifier.size(14.dp))
+            Text(
+                "Tersedia di ${stores.size} toko terdekat",
+                style = AppText.LabelM,
+                color = TextPrimaryDs
+            )
+            Icon(AppIcons.ChevronRight, contentDescription = null, tint = TextSecondaryDs, modifier = Modifier.size(16.dp))
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            stores.take(2).forEach { store ->
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                        .clip(RoundedCornerShape(Radius.lg))
+                        .background(Surface)
+                        .clickable(role = Role.Button) { onStoreClick(store) }
+                        .padding(start = 12.dp, end = 10.dp, top = 10.dp, bottom = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                        Text(store.name, style = AppText.Caption, color = TextPrimaryDs, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            String.format(Locale("in", "ID"), "%.1f km", store.distanceKm),
+                            style = AppText.Caption, color = TextSecondaryDs
+                        )
+                    }
+                    Icon(AppIcons.External, contentDescription = "Buka di peta", tint = TextPrimaryDs, modifier = Modifier.size(14.dp))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PriceBar(price: Double, onTryInAR: () -> Unit, modifier: Modifier = Modifier) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(64.dp)
+            .clip(Radius.Pill)
+            .background(Forest)
+            .padding(start = 24.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Row(
+            modifier = Modifier.weight(1f),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.Bottom
+        ) {
+            Text(formatRupiahShort(price), style = AppText.DisplayL, color = TextOnDark, maxLines = 1)
+            Text(
+                "/unit", style = AppText.BodyS, color = Color.White.copy(alpha = 0.7f),
+                modifier = Modifier.padding(bottom = 6.dp)
+            )
+        }
+        Spacer(Modifier.size(8.dp))
+        Row(
+            modifier = Modifier
+                .fillMaxHeight()
+                .clip(Radius.Pill)
+                .background(ForestSoft)
+                .clickable(role = Role.Button, onClick = onTryInAR)
+                .padding(horizontal = 18.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(AppIcons.Cube, contentDescription = null, tint = TextOnDark, modifier = Modifier.size(16.dp))
+            Text("Coba di AR", style = AppText.LabelM, color = TextOnDark)
+        }
+    }
+}

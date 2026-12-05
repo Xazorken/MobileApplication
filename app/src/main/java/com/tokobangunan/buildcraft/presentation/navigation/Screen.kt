@@ -27,6 +27,9 @@ sealed class Screen(val route: String, val title: String, val icon: ImageVector?
     data object Scanner : Screen("scanner", "Scan", Icons.Default.QrCodeScanner)
     data object Cart : Screen("cart", "Keranjang", Icons.Default.ShoppingCart)
     data object Checkout : Screen("checkout", "Ambil Toko")
+    data object FurnitureDetail : Screen("furniture_detail/{furnitureId}", "Detail Produk") {
+        fun createRoute(furnitureId: String) = "furniture_detail/$furnitureId"
+    }
     data object OrderSuccess : Screen("order_success/{orderId}", "Tiket Pickup") {
         fun createRoute(orderId: String) = "order_success/$orderId"
     }
