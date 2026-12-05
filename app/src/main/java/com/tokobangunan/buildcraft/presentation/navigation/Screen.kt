@@ -18,7 +18,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 sealed class Screen(val route: String, val title: String, val icon: ImageVector? = null) {
     data object Home : Screen("home", "Beranda", Icons.Default.Home)
     data object Catalog : Screen("catalog", "Katalog", Icons.Default.GridView)
-    data object ARVisualizer : Screen("ar_visualizer", "AR Camera", Icons.Default.ViewInAr)
+    data object ARVisualizer : Screen("ar_visualizer", "AR", Icons.Default.ViewInAr)
     data object Projects : Screen("projects", "Proyekku", Icons.Default.FolderOpen)
     data object Account : Screen("account", "Akun", Icons.Default.PersonOutline)
 
@@ -32,11 +32,11 @@ sealed class Screen(val route: String, val title: String, val icon: ImageVector?
     }
 
     companion object {
+        /** Urutan FloatingBottomNav sesuai Figma (Beranda, Katalog, AR, Akun). */
         val bottomNavItems = listOf(
             Home,
             Catalog,
             ARVisualizer,
-            Projects,
             Account
         )
     }

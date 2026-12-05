@@ -1,37 +1,15 @@
 package com.tokobangunan.buildcraft.presentation.navigation
 
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.wrapContentWidth
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -39,7 +17,9 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.tokobangunan.buildcraft.data.model.Category
 import com.tokobangunan.buildcraft.presentation.account.AccountScreen
+import com.tokobangunan.buildcraft.presentation.ar_preview.ARMode
 import com.tokobangunan.buildcraft.presentation.ar_preview.ARVisualizerScreen
 import com.tokobangunan.buildcraft.presentation.ar_preview.ARVisualizerViewModel
 import com.tokobangunan.buildcraft.presentation.cart.CartScreen
@@ -49,6 +29,9 @@ import com.tokobangunan.buildcraft.presentation.catalog.CatalogViewModel
 import com.tokobangunan.buildcraft.presentation.checkout.CheckoutScreen
 import com.tokobangunan.buildcraft.presentation.checkout.CheckoutViewModel
 import com.tokobangunan.buildcraft.presentation.checkout.OrderSuccessScreen
+import com.tokobangunan.buildcraft.presentation.components.AppIcons
+import com.tokobangunan.buildcraft.presentation.components.BottomNavItem
+import com.tokobangunan.buildcraft.presentation.components.FloatingBottomNav
 import com.tokobangunan.buildcraft.presentation.estimator.EstimatorScreen
 import com.tokobangunan.buildcraft.presentation.estimator.EstimatorViewModel
 import com.tokobangunan.buildcraft.presentation.home.HomeScreen
@@ -56,6 +39,32 @@ import com.tokobangunan.buildcraft.presentation.projects.ProjectListScreen
 import com.tokobangunan.buildcraft.presentation.projects.ProjectViewModel
 import com.tokobangunan.buildcraft.presentation.scanner.ScannerScreen
 import com.tokobangunan.buildcraft.presentation.scanner.ScannerViewModel
+
+/** Ikon Figma untuk tiap tab FloatingBottomNav. */
+private fun Screen.navIcon() = when (this) {
+    Screen.Home -> AppIcons.Home
+    Screen.Catalog -> AppIcons.Grid
+    Screen.ARVisualizer -> AppIcons.Scan
+    Screen.Account -> AppIcons.User
+    else -> icon ?: AppIcons.Home
+}
+
+private val bottomNavEntries = Screen.bottomNavItems.map { BottomNavItem(it.route, it.title, it.navIcon()) }
+
+/** Navigasi tab: kembali ke Beranda dengan pop, tab lain dengan save/restore state. */
+private fun NavHostController.navigateToTab(route: String) {
+    if (route == Screen.Home.route) {
+        if (!popBackStack(Screen.Home.route, inclusive = false)) {
+            navigate(Screen.Home.route) { launchSingleTop = true }
+        }
+    } else {
+        navigate(route) {
+            popUpTo(Screen.Home.route) { saveState = true }
+            launchSingleTop = true
+            restoreState = true
+        }
+    }
+}
 
 @Composable
 fun AppNavigation(
@@ -71,152 +80,42 @@ fun AppNavigation(
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route
     val cartCount by cartViewModel.totalItemCount.collectAsState()
+    val catalogProducts by catalogViewModel.products.collectAsState()
+    val arState by arViewModel.uiState.collectAsState()
 
-    val accentOrange = Color(0xFFFA5A2A)
-
-    Scaffold(
-        bottomBar = {
-            // Tampilkan floating blur bottom bar pada halaman utama
-            val showBottomBar = currentRoute in Screen.bottomNavItems.map { it.route }
-            if (showBottomBar) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .navigationBarsPadding()
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    // Floating Frosted Glassmorphism Navigation Bar
-                    Surface(
-                        modifier = Modifier.wrapContentWidth(),
-                        shape = RoundedCornerShape(50.dp),
-                        color = Color(0xEE181D26), // Translucent frosted dark charcoal (blur-friendly)
-                        border = BorderStroke(1.2.dp, Color(0x40FFFFFF)), // Thin luminous frosted rim
-                        shadowElevation = 16.dp
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .padding(horizontal = 6.dp, vertical = 6.dp),
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Screen.bottomNavItems.forEach { screen ->
-                                val selected = currentRoute == screen.route
-
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(50.dp))
-                                        .background(if (selected) accentOrange else Color.Transparent)
-                                        .clickable {
-                                            if (currentRoute != screen.route) {
-                                                if (screen.route == Screen.Home.route) {
-                                                    // Kembali ke Beranda: pop back stack langsung ke Home
-                                                    val popped = navController.popBackStack(Screen.Home.route, inclusive = false)
-                                                    if (!popped) {
-                                                        navController.navigate(Screen.Home.route) {
-                                                            popUpTo(Screen.Home.route) { inclusive = false }
-                                                            launchSingleTop = true
-                                                        }
-                                                    }
-                                                } else {
-                                                    navController.navigate(screen.route) {
-                                                        popUpTo(Screen.Home.route) {
-                                                            saveState = true
-                                                        }
-                                                        launchSingleTop = true
-                                                        restoreState = true
-                                                    }
-                                                }
-                                            }
-                                        }
-                                        .padding(
-                                            horizontal = if (selected) 14.dp else 11.dp,
-                                            vertical = 8.dp
-                                        ),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                    ) {
-                                        val iconTint = if (selected) Color.White else Color(0xFFCBD5E1)
-                                        screen.icon?.let { icon ->
-                                            Icon(
-                                                imageVector = icon,
-                                                contentDescription = screen.title,
-                                                tint = iconTint,
-                                                modifier = Modifier.size(20.dp)
-                                            )
-                                        }
-
-                                        if (selected) {
-                                            Text(
-                                                text = screen.title,
-                                                fontSize = 11.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                color = Color.White
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
+    /** Buka layar AR dengan material/perabotan awal sesuai mode. */
+    fun openAR(mode: ARMode) {
+        when (mode) {
+            ARMode.CAT -> catalogProducts.firstOrNull { it.category == Category.CAT_INTERIOR }
+                ?.let(arViewModel::selectProduct)
+            ARMode.KERAMIK -> catalogProducts.firstOrNull { it.category == Category.KERAMIK_LANTAI }
+                ?.let(arViewModel::selectProduct)
+            ARMode.PERABOTAN -> (arState.selectedFurniture ?: arState.recommendedFurniture.firstOrNull())
+                ?.let(arViewModel::selectFurnitureForARPlacement)
         }
-    ) { _ ->
+        navController.navigateToTab(Screen.ARVisualizer.route)
+    }
+
+    Box(modifier = Modifier.fillMaxSize()) {
         NavHost(
             navController = navController,
             startDestination = Screen.Home.route,
             modifier = Modifier.fillMaxSize()
         ) {
-            // 1. Beranda (Home) sesuai mock-up
+            // 1. Beranda — Figma 01 · Beranda
             composable(Screen.Home.route) {
                 HomeScreen(
                     catalogViewModel = catalogViewModel,
+                    favorites = arState.recommendedFurniture.take(4),
+                    furnitureCount = arState.recommendedFurniture.size,
                     cartItemCount = cartCount,
-                    onOpenAR = { product ->
-                        if (product != null) {
-                            arViewModel.selectProduct(product)
-                        }
-                        navController.navigate(Screen.ARVisualizer.route)
+                    onStartDesign = ::openAR,
+                    onOpenFurniture = { furniture ->
+                        arViewModel.selectFurnitureForARPlacement(furniture)
+                        navController.navigateToTab(Screen.ARVisualizer.route)
                     },
-                    onOpenEstimator = { product ->
-                        if (product != null) {
-                            estimatorViewModel.selectProduct(product)
-                        }
-                        navController.navigate(Screen.Estimator.route)
-                    },
-                    onOpenScanner = {
-                        navController.navigate(Screen.Scanner.route)
-                    },
-                    onOpenCart = {
-                        navController.navigate(Screen.Cart.route)
-                    },
-                    onOpenAccount = {
-                        navController.navigate(Screen.Account.route) {
-                            popUpTo(Screen.Home.route) { saveState = true }
-                            launchSingleTop = true
-                            restoreState = true
-                        }
-                    },
-                    onSearchSubmit = { query ->
-                        catalogViewModel.onSearchQueryChanged(query)
-                        navController.navigate(Screen.Catalog.route) {
-                            popUpTo(Screen.Home.route) { saveState = true }
-                            launchSingleTop = true
-                            restoreState = true
-                        }
-                    },
-                    onCategorySelected = { category ->
-                        catalogViewModel.onCategorySelected(category)
-                        navController.navigate(Screen.Catalog.route) {
-                            popUpTo(Screen.Home.route) { saveState = true }
-                            launchSingleTop = true
-                            restoreState = true
-                        }
-                    }
+                    onSeeAllFavorites = { openAR(ARMode.PERABOTAN) },
+                    onOpenCart = { navController.navigate(Screen.Cart.route) }
                 )
             }
 
@@ -350,6 +249,19 @@ fun AppNavigation(
                     }
                 )
             }
+        }
+
+        // FloatingBottomNav (Figma BottomNav) hanya di tab utama
+        if (currentRoute in Screen.bottomNavItems.map { it.route }) {
+            FloatingBottomNav(
+                items = bottomNavEntries,
+                selectedKey = currentRoute,
+                onSelect = { item -> if (item.key != currentRoute) navController.navigateToTab(item.key) },
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(bottom = 20.dp)
+            )
         }
     }
 }

@@ -1,6 +1,7 @@
 package com.tokobangunan.buildcraft.presentation.theme
 
 import androidx.compose.material3.Typography
+import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
@@ -11,6 +12,7 @@ import androidx.compose.ui.unit.sp
 import com.tokobangunan.buildcraft.R
 
 // Kedua font adalah variable font (Google Fonts, OFL). minSdk 26 → FontVariation didukung.
+@OptIn(ExperimentalTextApi::class)
 private fun variableFont(resId: Int, weight: FontWeight) = Font(
     resId = resId,
     weight = weight,
