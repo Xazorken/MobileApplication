@@ -1,7 +1,9 @@
 package com.tokobangunan.buildcraft.presentation.projects
 
-import androidx.compose.foundation.BorderStroke
+import androidx.annotation.DrawableRes
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,324 +13,377 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.AddShoppingCart
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.FolderOpen
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import com.tokobangunan.buildcraft.R
 import com.tokobangunan.buildcraft.data.local.entity.ProjectEntity
 import com.tokobangunan.buildcraft.data.model.Product
+import com.tokobangunan.buildcraft.presentation.components.AppChip
+import com.tokobangunan.buildcraft.presentation.components.AppIconButton
+import com.tokobangunan.buildcraft.presentation.components.AppIcons
+import com.tokobangunan.buildcraft.presentation.components.AppTopBar
+import com.tokobangunan.buildcraft.presentation.components.IconButtonStyle
+import com.tokobangunan.buildcraft.presentation.components.Intents
+import com.tokobangunan.buildcraft.presentation.components.MaterialSwatch
+import com.tokobangunan.buildcraft.presentation.components.PrimaryButton
+import com.tokobangunan.buildcraft.presentation.components.formatRupiah
+import com.tokobangunan.buildcraft.presentation.components.formatRupiahShort
+import com.tokobangunan.buildcraft.presentation.theme.AppText
+import com.tokobangunan.buildcraft.presentation.theme.Canvas
+import com.tokobangunan.buildcraft.presentation.theme.Forest
+import com.tokobangunan.buildcraft.presentation.theme.ForestSoft
+import com.tokobangunan.buildcraft.presentation.theme.GlassFill
+import com.tokobangunan.buildcraft.presentation.theme.Radius
+import com.tokobangunan.buildcraft.presentation.theme.Sage600
+import com.tokobangunan.buildcraft.presentation.theme.Surface
+import com.tokobangunan.buildcraft.presentation.theme.TextOnDark
+import com.tokobangunan.buildcraft.presentation.theme.TextPrimaryDs
+import com.tokobangunan.buildcraft.presentation.theme.TextSecondaryDs
 import kotlinx.coroutines.launch
-import java.text.NumberFormat
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
 
+private val idLocale = Locale("in", "ID")
+
+/** Satu desain ruangan = gabungan proyek (material) dengan nama proyek + ruangan yang sama. */
+private data class RoomDesign(
+    val key: String,
+    val projectName: String,
+    val roomName: String,
+    val lines: List<ProjectEntity>,
+) {
+    val floorAreaM2: Double get() = lines.maxOf { it.lengthM * it.widthM }
+    val savedAt: Long get() = lines.maxOf { it.createdAt }
+    val total: Double get() = lines.sumOf { it.estimatedTotalCost }
+}
+
+private enum class DesignSection(val title: String, val icon: ImageVector) {
+    CAT("CAT DINDING", AppIcons.Paint),
+    KERAMIK("KERAMIK", AppIcons.Tiles),
+    LAINNYA("MATERIAL LAIN", AppIcons.Layers);
+
+    companion object {
+        fun of(project: ProjectEntity) = when {
+            project.productCategory.startsWith("Cat", ignoreCase = true) -> CAT
+            project.productCategory.startsWith("Keramik", ignoreCase = true) -> KERAMIK
+            else -> LAINNYA
+        }
+    }
+}
+
+@DrawableRes
+private fun roomPhoto(roomName: String): Int {
+    val n = roomName.lowercase(idLocale)
+    return when {
+        "tamu" in n || "keluarga" in n -> R.drawable.img_room_living
+        "makan" in n || "dapur" in n -> R.drawable.img_room_dining
+        else -> R.drawable.img_room_chair
+    }
+}
+
 /**
- * Layar Daftar Proyek & Simulasi Ruangan ("Proyekku").
- * Disesuaikan harmonis dengan tema Beranda (Dark Header + Curved White Body).
+ * Desain Ruangan — Figma "07 · Desain Ruangan Saya" (6:486).
+ * Ringkasan material per ruangan dari proyek tersimpan (Room) + total estimasi.
  */
 @Composable
 fun ProjectListScreen(
     viewModel: ProjectViewModel,
-    onAddProjectToCart: (ProjectEntity, Product) -> Unit,
-    onBack: () -> Unit = {}
+    onAddToCart: (List<Pair<ProjectEntity, Product>>) -> Unit,
+    onFindInStore: () -> Unit,
+    onStartDesign: () -> Unit,
+    onBack: () -> Unit,
 ) {
     val projects by viewModel.projects.collectAsState()
-    val currencyFormatter = NumberFormat.getCurrencyInstance(Locale("id", "ID"))
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
-    val darkHeaderBg = Color(0xFF1E222B)
-    val accentOrange = Color(0xFFFA5A2A)
+    val designs = remember(projects) {
+        projects.groupBy { "${it.projectName}|${it.roomName}" }
+            .map { (key, lines) -> RoomDesign(key, lines.first().projectName, lines.first().roomName, lines) }
+            .sortedByDescending { it.savedAt }
+    }
+    var selectedKey by rememberSaveable { mutableStateOf<String?>(null) }
+    val design = designs.firstOrNull { it.key == selectedKey } ?: designs.firstOrNull()
 
-    LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(darkHeaderBg),
-        contentPadding = PaddingValues(bottom = 110.dp)
-    ) {
-        // === HEADER GELAP (DARK SECTION) ===
-        item {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .statusBarsPadding()
-                    .padding(horizontal = 16.dp, vertical = 12.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+    // Produk katalog per proyek (untuk satuan & tekstur); dimuat lewat ViewModel yang ada.
+    val products = remember { mutableStateMapOf<String, Product>() }
+    LaunchedEffect(projects) {
+        projects.map { it.productId }.distinct().filterNot { it in products }.forEach { id ->
+            viewModel.getProductForProject(id)?.let { products[id] = it }
+        }
+    }
+
+    Box(modifier = Modifier.fillMaxSize().background(Canvas)) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(bottom = if (design != null) 170.dp else 24.dp)
+        ) {
+            AppTopBar(title = "Desain Ruangan", onBack = onBack, modifier = Modifier.padding(top = 4.dp)) {
+                if (design != null) {
+                    AppIconButton(
+                        icon = AppIcons.Share, contentDescription = "Bagikan desain",
+                        onClick = { Intents.shareText(context, design.shareText()) },
+                        style = IconButtonStyle.Light, size = 42.dp
+                    )
+                }
+            }
+
+            if (design == null) {
+                EmptyState(onStartDesign)
+                return@Column
+            }
+
+            if (designs.size > 1) {
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.padding(bottom = 6.dp)
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        IconButton(
-                            onClick = onBack,
-                            modifier = Modifier.size(36.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                contentDescription = "Kembali ke Beranda",
-                                tint = Color.White
-                            )
-                        }
-
-                        Column {
-                            Text(
-                                text = "Proyekku",
-                                fontSize = 20.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color.White
-                            )
-                            Text(
-                                text = "Kelola estimasi renovasi & denah ruangan",
-                                fontSize = 12.sp,
-                                color = Color(0xFF94A3B8)
-                            )
-                        }
-                    }
-
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(20.dp))
-                            .background(accentOrange.copy(alpha = 0.2f))
-                            .padding(horizontal = 12.dp, vertical = 4.dp)
-                    ) {
-                        Text(
-                            text = "${projects.size} Disimpan",
-                            color = accentOrange,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold
+                    items(designs, key = { it.key }) { d ->
+                        AppChip(
+                            label = d.roomName,
+                            selected = d.key == design.key,
+                            onClick = { selectedKey = d.key }
                         )
                     }
                 }
+            }
 
-                Spacer(modifier = Modifier.height(12.dp))
+            Column(
+                modifier = Modifier.padding(horizontal = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                RoomSnapshot(design)
+                design.lines.groupBy { DesignSection.of(it) }.toSortedMap().forEach { (section, lines) ->
+                    SectionCard(
+                        section = section,
+                        lines = lines,
+                        products = products,
+                        onDelete = { project -> scope.launch { viewModel.deleteProject(project) } }
+                    )
+                }
             }
         }
 
-        // === BODY SECTION BERLATAR PUTIH (CURVED WHITE SURFACE) ===
-        item {
-            Surface(
+        if (design != null) {
+            TotalCard(
+                design = design,
+                onFindInStore = onFindInStore,
+                onAddToCart = {
+                    val pairs = design.lines.mapNotNull { p -> products[p.productId]?.let { p to it } }
+                    if (pairs.isNotEmpty()) onAddToCart(pairs)
+                },
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(start = 16.dp, end = 16.dp, bottom = 16.dp)
+            )
+        }
+    }
+}
+
+private fun RoomDesign.shareText(): String = buildString {
+    appendLine("Desain $roomName — $projectName")
+    lines.forEach { appendLine("• ${it.productName}: ${it.unitsRequired} × ${formatRupiah(it.unitPrice)}") }
+    append("Total estimasi: ${formatRupiah(total)}")
+}
+
+@Composable
+private fun RoomSnapshot(design: RoomDesign) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(170.dp)
+            .clip(RoundedCornerShape(24.dp))
+    ) {
+        Image(
+            painter = painterResource(roomPhoto(design.roomName)),
+            contentDescription = "Foto ruangan ${design.roomName}",
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize()
+        )
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .padding(12.dp)
+                .clip(RoundedCornerShape(Radius.lg))
+                .background(GlassFill.copy(alpha = 0.45f))
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Text(design.roomName, style = AppText.DisplayM, color = TextOnDark, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            val date = SimpleDateFormat("d MMM yyyy", idLocale).format(Date(design.savedAt))
+            Text(
+                String.format(idLocale, "%.1f m² • disimpan %s", design.floorAreaM2, date),
+                style = AppText.Caption,
+                color = TextOnDark
+            )
+        }
+    }
+}
+
+@Composable
+private fun SectionCard(
+    section: DesignSection,
+    lines: List<ProjectEntity>,
+    products: Map<String, Product>,
+    onDelete: (ProjectEntity) -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(Radius.xl))
+            .background(Surface)
+            .padding(start = 14.dp, end = 4.dp, top = 14.dp, bottom = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp)
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(section.icon, contentDescription = null, tint = Sage600, modifier = Modifier.size(14.dp))
+            Text(section.title, style = AppText.Caption, color = Sage600)
+        }
+        lines.forEach { line ->
+            val product = products[line.productId]
+            Row(
                 modifier = Modifier.fillMaxWidth(),
-                color = Color.White,
-                shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 20.dp)
-                ) {
-                    if (projects.isEmpty()) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 50.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(70.dp)
-                                        .clip(RoundedCornerShape(20.dp))
-                                        .background(Color(0xFFF1F5F9)),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.FolderOpen,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(36.dp),
-                                        tint = Color(0xFF94A3B8)
-                                    )
-                                }
-                                Spacer(modifier = Modifier.height(14.dp))
-                                Text(
-                                    text = "Belum ada simulasi proyek yang disimpan",
-                                    fontWeight = FontWeight.Bold,
-                                    color = Color(0xFF1E293B),
-                                    fontSize = 14.sp
-                                )
-                                Spacer(modifier = Modifier.height(4.dp))
-                                Text(
-                                    text = "Gunakan Smart Estimator atau AR Kamera untuk menyimpan denah ruangan.",
-                                    color = Color(0xFF64748B),
-                                    fontSize = 12.sp
-                                )
-                            }
-                        }
-                    } else {
-                        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                            projects.forEach { project ->
-                                ProjectCard(
-                                    project = project,
-                                    formattedPrice = currencyFormatter.format(project.estimatedTotalCost),
-                                    onDelete = {
-                                        scope.launch { viewModel.deleteProject(project) }
-                                    },
-                                    onAddToCart = {
-                                        scope.launch {
-                                            val product = viewModel.getProductForProject(project.productId)
-                                            if (product != null) {
-                                                onAddProjectToCart(project, product)
-                                            }
-                                        }
-                                    }
-                                )
-                            }
-                        }
-                    }
+                Box(Modifier.size(40.dp).clip(RoundedCornerShape(Radius.sm))) {
+                    MaterialSwatch(
+                        colorHex = line.colorHex,
+                        texturePattern = product?.texturePattern,
+                        isTile = section == DesignSection.KERAMIK
+                    )
                 }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                    Text(line.productName, style = AppText.LabelM, color = TextPrimaryDs, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    val unit = product?.unitLabel?.lowercase(idLocale) ?: "unit"
+                    Text(
+                        "${line.unitsRequired} $unit × ${formatRupiah(line.unitPrice)}",
+                        style = AppText.Caption, color = TextSecondaryDs, maxLines = 1
+                    )
+                }
+                Text(formatRupiahShort(line.estimatedTotalCost), style = AppText.LabelM, color = TextPrimaryDs)
+                AppIconButton(
+                    icon = AppIcons.Trash,
+                    contentDescription = "Hapus ${line.productName}",
+                    onClick = { onDelete(line) },
+                    style = IconButtonStyle.Light,
+                    size = 32.dp,
+                    iconSize = 16.dp,
+                    tint = TextSecondaryDs,
+                    modifier = Modifier
+                )
             }
         }
     }
 }
 
 @Composable
-fun ProjectCard(
-    project: ProjectEntity,
-    formattedPrice: String,
-    onDelete: () -> Unit,
-    onAddToCart: () -> Unit
+private fun TotalCard(
+    design: RoomDesign,
+    onFindInStore: () -> Unit,
+    onAddToCart: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = Color.White),
-        border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(24.dp))
+            .background(Forest)
+            .padding(horizontal = 18.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            // Header Proyek
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = project.projectName,
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color(0xFF0F172A)
-                    )
-                    Text(
-                        text = "Ruangan: ${project.roomName}",
-                        fontSize = 12.sp,
-                        color = Color(0xFF64748B)
-                    )
-                }
-
-                IconButton(
-                    onClick = onDelete,
-                    modifier = Modifier.size(32.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Delete,
-                        contentDescription = "Hapus Proyek",
-                        tint = Color(0xFFEF4444),
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Total estimasi", style = AppText.Caption, color = TextOnDark)
+                Text(formatRupiahShort(design.total), style = AppText.DisplayL, color = TextOnDark)
             }
-
-            Spacer(modifier = Modifier.height(10.dp))
-
-            // Rincian Ukuran & Material
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                color = Color(0xFFF8FAFC),
-                shape = RoundedCornerShape(10.dp),
-                border = BorderStroke(1.dp, Color(0xFFE2E8F0))
-            ) {
-                Column(modifier = Modifier.padding(10.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(
-                            text = "Dimensi: ${project.lengthM}m × ${project.widthM}m (${String.format(Locale.US, "%.1f", project.grossAreaM2)} m²)",
-                            fontSize = 11.sp,
-                            color = Color(0xFF475569)
-                        )
-                        Text(
-                            text = "Kebutuhan: ${project.unitsRequired} Unit",
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color(0xFF0F172A)
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(4.dp))
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(
-                            text = "Estimasi Biaya:",
-                            fontSize = 11.sp,
-                            color = Color(0xFF64748B)
-                        )
-                        Text(
-                            text = formattedPrice,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color(0xFFFA5A2A)
-                        )
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            // Tombol Tambah ke Keranjang
-            Button(
-                onClick = onAddToCart,
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(10.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFA5A2A)),
-                contentPadding = PaddingValues(vertical = 8.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Default.AddShoppingCart,
-                    contentDescription = null,
-                    tint = Color.White,
-                    modifier = Modifier.size(16.dp)
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                    text = "Masukkan ke Keranjang",
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color.White
-                )
-            }
+            val categories = design.lines.map { DesignSection.of(it) }.distinct().size
+            Text("${design.lines.size} item • $categories kategori", style = AppText.Caption, color = TextOnDark)
         }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            PillOnDark(
+                label = "Cari di Toko", icon = AppIcons.MapPin, fill = Surface, content = Forest,
+                onClick = onFindInStore, modifier = Modifier.weight(1f)
+            )
+            PillOnDark(
+                label = "Ke Keranjang", icon = AppIcons.Bag, fill = ForestSoft, content = TextOnDark,
+                onClick = onAddToCart, modifier = Modifier.weight(1f)
+            )
+        }
+    }
+}
+
+@Composable
+private fun PillOnDark(
+    label: String,
+    icon: ImageVector,
+    fill: Color,
+    content: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier
+            .height(48.dp)
+            .clip(Radius.Pill)
+            .background(fill)
+            .clickable(role = Role.Button, onClick = onClick),
+        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(icon, contentDescription = null, tint = content, modifier = Modifier.size(16.dp))
+        Text(label, style = AppText.LabelM, color = content, maxLines = 1)
+    }
+}
+
+@Composable
+private fun EmptyState(onStartDesign: () -> Unit) {
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 48.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Text("Belum ada desain", style = AppText.DisplayL, color = Forest, textAlign = TextAlign.Center)
+        Text(
+            "Simpan hasil estimasi material sebagai proyek untuk melihat ringkasan desain ruanganmu di sini.",
+            style = AppText.BodyS, color = TextSecondaryDs, textAlign = TextAlign.Center
+        )
+        Spacer(Modifier.height(4.dp))
+        PrimaryButton(label = "Mulai Desain di AR", onClick = onStartDesign, icon = AppIcons.Cube)
     }
 }

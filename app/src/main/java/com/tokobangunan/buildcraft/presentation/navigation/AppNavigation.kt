@@ -180,13 +180,18 @@ fun AppNavigation(
             composable(Screen.Projects.route) {
                 ProjectListScreen(
                     viewModel = projectViewModel,
-                    onAddProjectToCart = { project, product ->
-                        cartViewModel.addToCart(product, project.unitsRequired, "Proyek: ${project.projectName} - ${project.roomName}")
+                    onAddToCart = { lines ->
+                        lines.forEach { (project, product) ->
+                            cartViewModel.addToCart(
+                                product, project.unitsRequired,
+                                "Proyek: ${project.projectName} - ${project.roomName}"
+                            )
+                        }
                         navController.navigate(Screen.Cart.route)
                     },
-                    onBack = {
-                        navController.popBackStack(Screen.Home.route, inclusive = false)
-                    }
+                    onFindInStore = { Intents.openMapsSearch(context, "toko bangunan terdekat") },
+                    onStartDesign = { openAR(ARMode.CAT) },
+                    onBack = { navController.popBackStack() }
                 )
             }
 

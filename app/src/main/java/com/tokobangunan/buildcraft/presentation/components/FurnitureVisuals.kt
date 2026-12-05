@@ -19,7 +19,6 @@ import androidx.compose.ui.unit.dp
 import com.tokobangunan.buildcraft.R
 import com.tokobangunan.buildcraft.data.model.FurnitureItem
 import com.tokobangunan.buildcraft.data.model.Product
-import com.tokobangunan.buildcraft.data.model.SurfaceType
 import com.tokobangunan.buildcraft.presentation.theme.Sage50
 
 /**
@@ -73,10 +72,36 @@ fun FurnitureImage(item: FurnitureItem, modifier: Modifier = Modifier, iconSize:
 /** Swatch material (cat/keramik) — produk katalog tidak punya foto. */
 @Composable
 fun ProductSwatch(product: Product, modifier: Modifier = Modifier) {
-    val base = parseHexColor(product.colorHex)
+    MaterialSwatch(
+        colorHex = product.colorHex,
+        texturePattern = product.texturePattern,
+        isTile = product.tileDimensionWidthCm != null,
+        modifier = modifier
+    )
+}
+
+/**
+ * Swatch warna + tekstur. Pola "Marble" memakai tekstur Figma (tex_marble_white) yang diwarnai
+ * tipis dengan [colorHex]; keramik diberi garis nat.
+ */
+@Composable
+fun MaterialSwatch(
+    colorHex: String,
+    texturePattern: String?,
+    isTile: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val base = parseHexColor(colorHex)
     Box(modifier = modifier.fillMaxSize().background(base), contentAlignment = Alignment.Center) {
-        if (product.surfaceType == SurfaceType.LANTAI && product.tileDimensionWidthCm != null) {
-            TileGridOverlay(Modifier.fillMaxSize())
+        if (texturePattern?.contains("marble", ignoreCase = true) == true) {
+            Image(
+                painter = painterResource(R.drawable.tex_marble_white),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                alpha = 0.85f,
+                modifier = Modifier.fillMaxSize()
+            )
         }
+        if (isTile) TileGridOverlay(Modifier.fillMaxSize(), cells = 2)
     }
 }
