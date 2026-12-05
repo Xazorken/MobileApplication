@@ -39,7 +39,6 @@ import com.tokobangunan.buildcraft.presentation.checkout.OrderSuccessScreen
 import com.tokobangunan.buildcraft.presentation.components.AppIcons
 import com.tokobangunan.buildcraft.presentation.components.BottomNavItem
 import com.tokobangunan.buildcraft.presentation.components.FloatingBottomNav
-import com.tokobangunan.buildcraft.presentation.components.Intents
 import com.tokobangunan.buildcraft.presentation.estimator.EstimatorScreen
 import com.tokobangunan.buildcraft.presentation.estimator.EstimatorViewModel
 import com.tokobangunan.buildcraft.presentation.home.HomeScreen
@@ -48,6 +47,10 @@ import com.tokobangunan.buildcraft.presentation.projects.ProjectListScreen
 import com.tokobangunan.buildcraft.presentation.projects.ProjectViewModel
 import com.tokobangunan.buildcraft.presentation.scanner.ScannerScreen
 import com.tokobangunan.buildcraft.presentation.scanner.ScannerViewModel
+import com.tokobangunan.buildcraft.presentation.components.displayName
+import com.tokobangunan.buildcraft.presentation.stores.DesignItem
+import com.tokobangunan.buildcraft.presentation.stores.NearbyStoresScreen
+import com.tokobangunan.buildcraft.presentation.stores.StoreFilter
 
 /** Ikon Figma untuk tiap tab FloatingBottomNav. */
 private fun Screen.navIcon() = when (this) {
@@ -91,6 +94,7 @@ fun AppNavigation(
     val cartCount by cartViewModel.totalItemCount.collectAsState()
     val catalogProducts by catalogViewModel.products.collectAsState()
     val arState by arViewModel.uiState.collectAsState()
+    val projects by projectViewModel.projects.collectAsState()
     val context = LocalContext.current
 
     // Mode layar AR (Cat | Keramik | Perabotan), di-hoist agar layar lain bisa membuka mode tertentu.
@@ -161,7 +165,7 @@ fun AppNavigation(
                             arMode = ARMode.PERABOTAN
                             navController.navigateToTab(Screen.ARVisualizer.route)
                         },
-                        onOpenStores = { Intents.openMapsSearch(context, "toko furnitur terdekat") }
+                        onOpenStores = { navController.navigate(Screen.Stores.createRoute(StoreFilter.FURNITUR.name)) }
                     )
                 }
             }
@@ -227,7 +231,7 @@ fun AppNavigation(
                         }
                         navController.navigate(Screen.Cart.route)
                     },
-                    onFindInStore = { Intents.openMapsSearch(context, "toko bangunan terdekat") },
+                    onFindInStore = { navController.navigate(Screen.Stores.createRoute(StoreFilter.BAHAN.name)) },
                     onStartDesign = { openAR(ARMode.CAT) },
                     onBack = { navController.popBackStack() }
                 )
@@ -297,6 +301,27 @@ fun AppNavigation(
                             popUpTo(Screen.Home.route)
                         }
                     },
+                    onBack = { navController.popBackStack() }
+                )
+            }
+
+            // Toko Terdekat — Figma 06 · Toko Terdekat (data toko contoh)
+            composable(
+                route = Screen.Stores.route,
+                arguments = listOf(navArgument("filter") {
+                    type = NavType.StringType
+                    defaultValue = StoreFilter.SEMUA.name
+                })
+            ) { entry ->
+                val filter = entry.arguments?.getString("filter")
+                    ?.let { name -> StoreFilter.entries.firstOrNull { it.name == name } } ?: StoreFilter.SEMUA
+                val designItems = buildList {
+                    arState.selectedFurniture?.let { add(DesignItem(it.displayName(), it.colorHex)) }
+                    projects.distinctBy { it.productId }.forEach { add(DesignItem(it.productCategory, it.colorHex)) }
+                }.distinctBy { it.label }
+                NearbyStoresScreen(
+                    initialFilter = filter,
+                    designItems = designItems,
                     onBack = { navController.popBackStack() }
                 )
             }

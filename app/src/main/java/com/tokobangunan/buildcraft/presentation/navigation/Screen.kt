@@ -30,6 +30,9 @@ sealed class Screen(val route: String, val title: String, val icon: ImageVector?
     data object FurnitureDetail : Screen("furniture_detail/{furnitureId}", "Detail Produk") {
         fun createRoute(furnitureId: String) = "furniture_detail/$furnitureId"
     }
+    data object Stores : Screen("stores?filter={filter}", "Toko Terdekat") {
+        fun createRoute(filter: String) = "stores?filter=$filter"
+    }
     data object OrderSuccess : Screen("order_success/{orderId}", "Tiket Pickup") {
         fun createRoute(orderId: String) = "order_success/$orderId"
     }
