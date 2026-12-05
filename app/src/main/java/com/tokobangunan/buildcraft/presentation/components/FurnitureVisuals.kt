@@ -93,12 +93,17 @@ fun MaterialSwatch(
 ) {
     val base = parseHexColor(colorHex)
     Box(modifier = modifier.fillMaxSize().background(base), contentAlignment = Alignment.Center) {
-        if (texturePattern?.contains("marble", ignoreCase = true) == true) {
+        val texture = when {
+            texturePattern?.contains("marble", ignoreCase = true) == true -> R.drawable.tex_marble_white to 0.85f
+            texturePattern?.contains("wood", ignoreCase = true) == true -> R.drawable.tex_oak_plank to 0.9f
+            else -> null
+        }
+        if (texture != null) {
             Image(
-                painter = painterResource(R.drawable.tex_marble_white),
+                painter = painterResource(texture.first),
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
-                alpha = 0.85f,
+                alpha = texture.second,
                 modifier = Modifier.fillMaxSize()
             )
         }

@@ -1,5 +1,6 @@
 package com.tokobangunan.buildcraft.presentation.navigation
 
+import android.widget.Toast
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -8,6 +9,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -20,6 +24,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.tokobangunan.buildcraft.data.model.Category
+import com.tokobangunan.buildcraft.data.model.Product
 import com.tokobangunan.buildcraft.presentation.account.AccountScreen
 import com.tokobangunan.buildcraft.presentation.ar_preview.ARMode
 import com.tokobangunan.buildcraft.presentation.ar_preview.ARVisualizerScreen
@@ -88,6 +93,9 @@ fun AppNavigation(
     val arState by arViewModel.uiState.collectAsState()
     val context = LocalContext.current
 
+    // Mode layar AR (Cat | Keramik | Perabotan), di-hoist agar layar lain bisa membuka mode tertentu.
+    var arMode by rememberSaveable { mutableStateOf(ARMode.CAT) }
+
     /** Buka layar AR dengan material/perabotan awal sesuai mode. */
     fun openAR(mode: ARMode) {
         when (mode) {
@@ -97,6 +105,17 @@ fun AppNavigation(
                 ?.let(arViewModel::selectProduct)
             ARMode.PERABOTAN -> (arState.selectedFurniture ?: arState.recommendedFurniture.firstOrNull())
                 ?.let(arViewModel::selectFurnitureForARPlacement)
+        }
+        arMode = mode
+        navController.navigateToTab(Screen.ARVisualizer.route)
+    }
+
+    /** Buka produk katalog (cat/keramik) di AR dengan mode yang sesuai. */
+    fun openProductInAR(product: Product) {
+        arViewModel.selectProduct(product)
+        arMode = when (product.category) {
+            Category.CAT_INTERIOR, Category.CAT_EKSTERIOR -> ARMode.CAT
+            else -> ARMode.KERAMIK
         }
         navController.navigateToTab(Screen.ARVisualizer.route)
     }
@@ -139,6 +158,7 @@ fun AppNavigation(
                         onBack = { navController.popBackStack() },
                         onTryInAR = {
                             arViewModel.selectFurnitureForARPlacement(it)
+                            arMode = ARMode.PERABOTAN
                             navController.navigateToTab(Screen.ARVisualizer.route)
                         },
                         onOpenStores = { Intents.openMapsSearch(context, "toko furnitur terdekat") }
@@ -151,8 +171,7 @@ fun AppNavigation(
                 CatalogScreen(
                     viewModel = catalogViewModel,
                     onOpenAR = { product ->
-                        arViewModel.selectProduct(product)
-                        navController.navigate(Screen.ARVisualizer.route)
+                        openProductInAR(product)
                     },
                     onOpenEstimator = { product ->
                         estimatorViewModel.selectProduct(product)
@@ -168,6 +187,25 @@ fun AppNavigation(
             composable(Screen.ARVisualizer.route) {
                 ARVisualizerScreen(
                     viewModel = arViewModel,
+                    products = catalogProducts,
+                    mode = arMode,
+                    onModeChange = { arMode = it },
+                    onBack = { navController.navigateToTab(Screen.Home.route) },
+                    onOpenCatalog = { navController.navigateToTab(Screen.Catalog.route) },
+                    onOpenFurniture = { furniture ->
+                        navController.navigate(Screen.FurnitureDetail.createRoute(furniture.id))
+                    },
+                    onAddToDesign = { product, length, width, waste ->
+                        // Simpan lewat alur Estimator yang sudah ada (kalkulasi + Room tidak diubah)
+                        estimatorViewModel.selectProduct(product)
+                        estimatorViewModel.setDimensions(length, width)
+                        if (product.category != Category.CAT_INTERIOR && product.category != Category.CAT_EKSTERIOR) {
+                            estimatorViewModel.onWastePercentageChanged(waste)
+                        }
+                        estimatorViewModel.saveAsProject("Desain AR", arState.detectedRoom.displayName)
+                        Toast.makeText(context, "Ditambahkan ke Desain Ruangan", Toast.LENGTH_SHORT).show()
+                        navController.navigate(Screen.Projects.route)
+                    },
                     onTransferToEstimator = { product, width, length ->
                         estimatorViewModel.selectProduct(product)
                         estimatorViewModel.setDimensions(length, width)
@@ -217,8 +255,7 @@ fun AppNavigation(
                         navController.navigate(Screen.Cart.route)
                     },
                     onOpenARPreview = { product ->
-                        arViewModel.selectProduct(product)
-                        navController.navigate(Screen.ARVisualizer.route)
+                        openProductInAR(product)
                     }
                 )
             }
@@ -228,8 +265,7 @@ fun AppNavigation(
                 ScannerScreen(
                     viewModel = scannerViewModel,
                     onProductFoundInAR = { product ->
-                        arViewModel.selectProduct(product)
-                        navController.navigate(Screen.ARVisualizer.route)
+                        openProductInAR(product)
                     },
                     onProductFoundInEstimator = { product ->
                         estimatorViewModel.selectProduct(product)
@@ -284,7 +320,8 @@ fun AppNavigation(
         }
 
         // FloatingBottomNav (Figma BottomNav) hanya di tab utama
-        if (currentRoute in Screen.bottomNavItems.map { it.route }) {
+        // Layar AR imersif (Figma 03–05) tanpa bottom nav; kembali lewat tombol ←
+        if (currentRoute in Screen.bottomNavItems.map { it.route } && currentRoute != Screen.ARVisualizer.route) {
             FloatingBottomNav(
                 items = bottomNavEntries,
                 selectedKey = currentRoute,
