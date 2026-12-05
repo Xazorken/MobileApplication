@@ -17,3 +17,15 @@
 local.properties
 app/build
 */build
+
+# Build outputs
+*.apk
+*.aab
+output-metadata.json
+
+# Keystores (jangan pernah commit)
+*.jks
+*.keystore
+
+# OS
+Thumbs.db
