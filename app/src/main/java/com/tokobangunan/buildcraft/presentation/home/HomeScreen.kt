@@ -10,11 +10,14 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -106,6 +109,10 @@ fun HomeScreen(
         products.count { it.category == Category.KERAMIK_LANTAI || it.category == Category.KERAMIK_DINDING }
     }
 
+    // Edge-to-edge (targetSdk 37): gradien latar tetap sampai ke balik status bar, konten diberi jarak
+    // dari status bar dan dari FloatingBottomNav yang kini berada di atas navigation bar.
+    val systemBars = WindowInsets.systemBars.asPaddingValues()
+
     LazyVerticalGrid(
         columns = GridCells.Fixed(2),
         modifier = Modifier
@@ -117,7 +124,12 @@ fun HomeScreen(
                     1f to Canvas
                 )
             ),
-        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = BottomNavClearance),
+        contentPadding = PaddingValues(
+            start = 20.dp,
+            end = 20.dp,
+            top = systemBars.calculateTopPadding(),
+            bottom = BottomNavClearance + systemBars.calculateBottomPadding()
+        ),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {

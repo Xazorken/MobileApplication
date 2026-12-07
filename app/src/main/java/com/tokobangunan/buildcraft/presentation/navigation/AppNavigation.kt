@@ -1,6 +1,7 @@
 package com.tokobangunan.buildcraft.presentation.navigation
 
 import android.widget.Toast
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -16,6 +17,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.core.view.WindowCompat
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -63,6 +65,22 @@ private fun Screen.navIcon() = when (this) {
 
 private val bottomNavEntries = Screen.bottomNavItems.map { BottomNavItem(it.route, it.title, it.navIcon()) }
 
+/**
+ * Layar berlatar gelap atau kamera penuh. Karena aplikasi kini edge-to-edge (targetSdk 37), ikon
+ * status bar & navigation bar di layar-layar ini dibuat terang agar tetap terbaca; layar lain
+ * (Figma terang) memakai ikon gelap.
+ */
+private val darkSystemBarRoutes = setOf(
+    Screen.Catalog.route,
+    Screen.ARVisualizer.route,
+    Screen.Account.route,
+    Screen.Estimator.route,
+    Screen.Scanner.route,
+    Screen.Cart.route,
+    Screen.Checkout.route,
+    Screen.OrderSuccess.route,
+)
+
 /** Navigasi tab: kembali ke Beranda dengan pop, tab lain dengan save/restore state. */
 private fun NavHostController.navigateToTab(route: String) {
     if (route == Screen.Home.route) {
@@ -96,6 +114,17 @@ fun AppNavigation(
     val arState by arViewModel.uiState.collectAsState()
     val projects by projectViewModel.projects.collectAsState()
     val context = LocalContext.current
+
+    // Warna ikon status bar & navigation bar mengikuti layar aktif (lihat darkSystemBarRoutes).
+    val activity = LocalActivity.current
+    val lightSystemBars = currentRoute !in darkSystemBarRoutes
+    LaunchedEffect(activity, lightSystemBars) {
+        val window = activity?.window ?: return@LaunchedEffect
+        WindowCompat.getInsetsController(window, window.decorView).apply {
+            isAppearanceLightStatusBars = lightSystemBars
+            isAppearanceLightNavigationBars = lightSystemBars
+        }
+    }
 
     // Mode layar AR (Cat | Keramik | Perabotan), di-hoist agar layar lain bisa membuka mode tertentu.
     var arMode by rememberSaveable { mutableStateOf(ARMode.CAT) }
