@@ -2,6 +2,7 @@ package com.tokobangunan.buildcraft.presentation.ar_preview
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.tokobangunan.buildcraft.data.model.Category
 import com.tokobangunan.buildcraft.data.model.FurnitureItem
 import com.tokobangunan.buildcraft.data.model.Product
 import com.tokobangunan.buildcraft.data.model.RoomType
@@ -11,13 +12,18 @@ import com.tokobangunan.buildcraft.data.repository.FurnitureRepository
 import com.tokobangunan.buildcraft.domain.ar.ARMeasurementHelper
 import com.tokobangunan.buildcraft.domain.ar.ARRoomDetector
 import com.tokobangunan.buildcraft.domain.ar.IKEARecommendationEngine
+import com.tokobangunan.buildcraft.domain.model.ARCameraPose
 import com.tokobangunan.buildcraft.domain.model.ARPreviewState
+import com.tokobangunan.buildcraft.domain.model.ARWorldPoint
+import com.tokobangunan.buildcraft.domain.model.PlacedARFurniture
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.util.UUID
+import kotlin.math.hypot
 
 class ARVisualizerViewModel(
     private val furnitureRepository: FurnitureRepository,
@@ -56,12 +62,6 @@ class ARVisualizerViewModel(
         }
     }
 
-    /**
-     * Berganti mode permukaan AR:
-     * 1. Auto Adaptif (Tembok + Lantai sekaligus)
-     * 2. Fokus Lantai Keramik
-     * 3. Fokus Cat Tembok
-     */
     fun cycleSurfaceMode() {
         _uiState.update { current ->
             when {
@@ -97,26 +97,28 @@ class ARVisualizerViewModel(
                 1.60 -> 1.00
                 else -> 1.40
             }
-            val newLen = if (current.rulerPointA != null && current.rulerPointB != null) {
-                ARMeasurementHelper.estimatePhysicalDistance(
-                    current.rulerPointA.first, current.rulerPointA.second,
-                    current.rulerPointB.first, current.rulerPointB.second,
-                    current.adaptiveHorizonYNorm, nextHeight
-                )
-            } else current.measuredDistanceM
+            val newPose = current.cameraPose.copy(cameraHeightM = nextHeight)
+            val ratio = (nextHeight / current.cameraHeightM).toFloat()
 
-            val newWid = if (current.rulerWidthPointA != null && current.rulerWidthPointB != null) {
-                ARMeasurementHelper.estimatePhysicalDistance(
-                    current.rulerWidthPointA.first, current.rulerWidthPointA.second,
-                    current.rulerWidthPointB.first, current.rulerWidthPointB.second,
-                    current.adaptiveHorizonYNorm, nextHeight
-                )
-            } else current.measuredWidthM
+            val wA1 = current.rulerWorldPointA?.let { it.copy(xM = it.xM * ratio, yM = it.yM * ratio, zM = it.zM * ratio) }
+            val wB1 = current.rulerWorldPointB?.let { it.copy(xM = it.xM * ratio, yM = it.yM * ratio, zM = it.zM * ratio) }
+            val wA2 = current.rulerWidthWorldPointA?.let { it.copy(xM = it.xM * ratio, yM = it.yM * ratio, zM = it.zM * ratio) }
+            val wB2 = current.rulerWidthWorldPointB?.let { it.copy(xM = it.xM * ratio, yM = it.yM * ratio, zM = it.zM * ratio) }
 
-            current.copy(
-                cameraHeightM = nextHeight,
-                measuredDistanceM = newLen,
-                measuredWidthM = newWid
+            val newLen = if (wA1 != null && wB1 != null) ARMeasurementHelper.distance3D(wA1, wB1) else current.measuredDistanceM
+            val newWid = if (wA2 != null && wB2 != null) ARMeasurementHelper.distance3D(wA2, wB2) else current.measuredWidthM
+
+            reprojectWorldAnchors(
+                current.copy(
+                    cameraHeightM = nextHeight,
+                    cameraPose = newPose,
+                    rulerWorldPointA = wA1,
+                    rulerWorldPointB = wB1,
+                    rulerWidthWorldPointA = wA2,
+                    rulerWidthWorldPointB = wB2,
+                    measuredDistanceM = newLen,
+                    measuredWidthM = newWid
+                )
             )
         }
     }
@@ -126,12 +128,50 @@ class ARVisualizerViewModel(
     }
 
     fun setActiveRulerAxis(axis: Int) {
-        _uiState.update { it.copy(activeRulerAxis = axis.coerceIn(1, 2)) }
+        _uiState.update { state ->
+            reprojectWorldAnchors(state.copy(activeRulerAxis = axis.coerceIn(1, 2)))
+        }
+    }
+
+    /**
+     * Dipanggil real-time oleh sensor orientasi 3-DOF (Core / Game Rotation Vector)
+     * agar titik, garis penggaris, dan furnitur tetap terkunci di dunia nyata pada 60 FPS.
+     */
+    fun onOrientationPoseChanged(
+        horizonYNorm: Float,
+        rollDegrees: Float,
+        yawRad: Float,
+        pitchRad: Float
+    ) {
+        _uiState.update { current ->
+            if (current.isPlaneLocked) {
+                return@update current
+            }
+            val newPose = ARCameraPose(
+                yawRad = yawRad,
+                pitchRad = pitchRad,
+                rollRad = Math.toRadians(rollDegrees.toDouble()).toFloat(),
+                horizonYNorm = horizonYNorm,
+                cameraHeightM = current.cameraHeightM
+            )
+            reprojectWorldAnchors(
+                current.copy(
+                    adaptiveHorizonYNorm = horizonYNorm,
+                    rollDegrees = rollDegrees,
+                    yawRad = yawRad,
+                    pitchRad = pitchRad,
+                    cameraPose = newPose,
+                    isTrackingLive = true
+                )
+            )
+        }
     }
 
     fun updateAdaptiveTracking(
         horizonYNorm: Float,
         rollDegrees: Float,
+        yawRad: Float,
+        pitchRad: Float,
         wallBrightness: Float,
         floorBrightness: Float,
         dominantSurface: SurfaceType,
@@ -139,21 +179,32 @@ class ARVisualizerViewModel(
     ) {
         _uiState.update { current ->
             if (current.isPlaneLocked) {
-                // Jika bidang dikunci, pertahankan horizon & roll tetap stabil; hanya update kecerahan
                 current.copy(
                     wallBrightness = wallBrightness,
                     floorBrightness = floorBrightness,
                     isTrackingLive = true
                 )
             } else {
-                current.copy(
-                    adaptiveHorizonYNorm = horizonYNorm,
-                    rollDegrees = rollDegrees,
-                    wallBrightness = wallBrightness,
-                    floorBrightness = floorBrightness,
-                    detectedDominantSurface = dominantSurface,
-                    detectedPlaneConfidence = planeConfidence,
-                    isTrackingLive = true
+                val newPose = ARCameraPose(
+                    yawRad = yawRad,
+                    pitchRad = pitchRad,
+                    rollRad = Math.toRadians(rollDegrees.toDouble()).toFloat(),
+                    horizonYNorm = horizonYNorm,
+                    cameraHeightM = current.cameraHeightM
+                )
+                reprojectWorldAnchors(
+                    current.copy(
+                        adaptiveHorizonYNorm = horizonYNorm,
+                        rollDegrees = rollDegrees,
+                        yawRad = yawRad,
+                        pitchRad = pitchRad,
+                        cameraPose = newPose,
+                        wallBrightness = wallBrightness,
+                        floorBrightness = floorBrightness,
+                        detectedDominantSurface = dominantSurface,
+                        detectedPlaneConfidence = planeConfidence,
+                        isTrackingLive = true
+                    )
                 )
             }
         }
@@ -182,12 +233,8 @@ class ARVisualizerViewModel(
         _uiState.update { it.copy(opacity = alpha) }
     }
 
-    // ==================== ALUR DETEKSI RUANGAN & REKOMENDASI IKEA ====================
+    // ==================== ALUR DETEKSI RUANGAN & KATALOG DATASET NYATA IKEA ====================
 
-    /**
-     * Memperbarui deteksi ruangan (otomatis via analisis kamera atau pilihan pengguna)
-     * lalu memicu engine rekomendasi perabotan dataset IKEA.
-     */
     fun setDetectedRoom(room: RoomType) {
         val detection = ARRoomDetector.detectRoomContext(manualOverride = room)
         _uiState.update {
@@ -200,29 +247,13 @@ class ARVisualizerViewModel(
         refreshRecommendations()
     }
 
-    /**
-     * Simulasi deteksi ruangan otomatis berbasis AI saat kamera diarahkan ke ruangan.
-     */
-    fun triggerAutoRoomDetection() {
-        // Berganti secara cerdas sesuai kondisi pencahayaan dan bidang
-        val current = _uiState.value.detectedRoom
-        val nextRoom = when (current) {
-            RoomType.RUANG_TAMU -> RoomType.KAMAR_TIDUR
-            RoomType.KAMAR_TIDUR -> RoomType.DAPUR
-            RoomType.DAPUR -> RoomType.RUANG_KERJA
-            RoomType.RUANG_KERJA -> RoomType.KAMAR_MANDI
-            else -> RoomType.RUANG_TAMU
-        }
-        setDetectedRoom(nextRoom)
-    }
-
     fun refreshRecommendations() {
         viewModelScope.launch {
             val allFurniture = furnitureRepository.getAllFurniture().first()
             val state = _uiState.value
 
             val roomWidth = state.measuredDistanceM ?: 4.0
-            val roomLength = 3.0
+            val roomLength = state.measuredWidthM ?: 3.0
 
             val recommended = IKEARecommendationEngine.recommendFurniture(
                 detectedRoom = state.detectedRoom,
@@ -233,53 +264,186 @@ class ARVisualizerViewModel(
                 allFurniture = allFurniture
             )
 
+            // Hitung skor kesesuaian untuk seluruh dataset nyata IKEA agar katalog "Tambah Furnitur" juga informatif
+            val scoredCatalog = IKEARecommendationEngine.recommendFurniture(
+                detectedRoom = RoomType.SEMUA,
+                activePaintHex = if (state.surfaceType == SurfaceType.DINDING) state.colorHex else "#F8F9FA",
+                activeTileHex = if (state.surfaceType == SurfaceType.LANTAI) state.colorHex else "#F4F1EA",
+                roomWidthM = roomWidth,
+                roomLengthM = roomLength,
+                allFurniture = allFurniture
+            )
+
             _uiState.update {
                 it.copy(
                     recommendedFurniture = recommended,
+                    allFurnitureCatalog = scoredCatalog,
                     selectedFurniture = if (it.selectedFurniture == null && recommended.isNotEmpty()) recommended.first() else it.selectedFurniture
                 )
             }
         }
     }
 
-    // ==================== PENEMPATAN VIRTUAL FURNITURE 3D DI AR ====================
+    // ==================== PENEMPATAN VIRTUAL FURNITURE 3D WORLD-ANCHORED ====================
 
     fun selectFurnitureForARPlacement(furniture: FurnitureItem) {
-        _uiState.update {
-            it.copy(
-                selectedFurniture = furniture,
-                isFurniturePlacementActive = true
+        placeRealFurnitureInAR(furniture)
+    }
+
+    /**
+     * Menempatkan furnitur nyata dari dataset IKEA pada koordinat dunia 3D di lantai AR.
+     * Jika item belum ada di adegan, ditambahkan sebagai objek baru pada titik bidik lantai;
+     * jika sudah dipilih, memfokuskan kontrol rotasi/geser ke item tersebut.
+     */
+    fun placeRealFurnitureInAR(
+        furniture: FurnitureItem,
+        screenNormX: Float = 0.5f,
+        screenNormY: Float = 0.72f
+    ) {
+        _uiState.update { current ->
+            val targetY = screenNormY.coerceAtLeast(current.adaptiveHorizonYNorm + 0.08f).coerceIn(0.45f, 0.88f)
+            val worldPt = ARMeasurementHelper.unprojectScreenToWorld(screenNormX, targetY, current.cameraPose)
+                .copy(yM = -current.cameraHeightM.toFloat())
+
+            // Offset sedikit jika sudah ada item agar tidak menumpuk di titik persis sama
+            val offsetIndex = current.placedFurnitureList.size
+            val placedWorld = if (offsetIndex > 0) {
+                worldPt.copy(xM = worldPt.xM + ((offsetIndex % 3) - 1) * 0.45f)
+            } else {
+                worldPt
+            }
+
+            val instanceId = "${furniture.id}-${UUID.randomUUID().toString().take(6)}"
+            val newPlaced = PlacedARFurniture(
+                instanceId = instanceId,
+                item = furniture,
+                worldPosition = placedWorld,
+                rotationDegrees = 0f
+            )
+
+            reprojectWorldAnchors(
+                current.copy(
+                    selectedFurniture = furniture,
+                    isFurniturePlacementActive = true,
+                    furnitureWorldPosition = placedWorld,
+                    furnitureRotationDegrees = 0f,
+                    placedFurnitureList = current.placedFurnitureList + newPlaced,
+                    selectedPlacedFurnitureId = instanceId
+                )
+            )
+        }
+    }
+
+    fun selectPlacedFurniture(instanceId: String) {
+        _uiState.update { current ->
+            val found = current.placedFurnitureList.find { it.instanceId == instanceId } ?: return@update current
+            reprojectWorldAnchors(
+                current.copy(
+                    selectedPlacedFurnitureId = instanceId,
+                    selectedFurniture = found.item,
+                    furnitureWorldPosition = found.worldPosition,
+                    furnitureRotationDegrees = found.rotationDegrees,
+                    isFurniturePlacementActive = true
+                )
+            )
+        }
+    }
+
+    fun removePlacedFurniture(instanceId: String) {
+        _uiState.update { current ->
+            val remaining = current.placedFurnitureList.filterNot { it.instanceId == instanceId }
+            val nextActive = remaining.lastOrNull()
+            reprojectWorldAnchors(
+                current.copy(
+                    placedFurnitureList = remaining,
+                    selectedPlacedFurnitureId = nextActive?.instanceId,
+                    selectedFurniture = nextActive?.item ?: current.selectedFurniture,
+                    furnitureWorldPosition = nextActive?.worldPosition,
+                    furnitureRotationDegrees = nextActive?.rotationDegrees ?: 0f,
+                    isFurniturePlacementActive = remaining.isNotEmpty()
+                )
             )
         }
     }
 
     fun moveVirtualFurniture(normX: Float, normY: Float) {
-        _uiState.update {
-            it.copy(
-                furniturePlacementOffsetNorm = Pair(normX.coerceIn(0.1f, 0.9f), normY.coerceIn(0.45f, 0.92f))
+        _uiState.update { current ->
+            val clampedX = normX.coerceIn(0.08f, 0.92f)
+            val clampedY = normY.coerceAtLeast(current.adaptiveHorizonYNorm + 0.04f).coerceIn(0.40f, 0.92f)
+            val worldPt = ARMeasurementHelper.unprojectScreenToWorld(clampedX, clampedY, current.cameraPose)
+                .copy(yM = -current.cameraHeightM.toFloat())
+
+            val activeId = current.selectedPlacedFurnitureId
+            val updatedList = if (activeId != null) {
+                current.placedFurnitureList.map {
+                    if (it.instanceId == activeId) it.copy(worldPosition = worldPt) else it
+                }
+            } else {
+                current.placedFurnitureList
+            }
+
+            reprojectWorldAnchors(
+                current.copy(
+                    furniturePlacementOffsetNorm = Pair(clampedX, clampedY),
+                    furnitureWorldPosition = worldPt,
+                    placedFurnitureList = updatedList
+                )
             )
         }
     }
 
     fun rotateVirtualFurniture(deltaDegrees: Float) {
-        _uiState.update {
-            val newRot = (it.furnitureRotationDegrees + deltaDegrees) % 360f
-            it.copy(furnitureRotationDegrees = newRot)
+        _uiState.update { current ->
+            val newRot = (current.furnitureRotationDegrees + deltaDegrees) % 360f
+            val activeId = current.selectedPlacedFurnitureId
+            val updatedList = if (activeId != null) {
+                current.placedFurnitureList.map {
+                    if (it.instanceId == activeId) it.copy(rotationDegrees = newRot) else it
+                }
+            } else {
+                current.placedFurnitureList
+            }
+            current.copy(
+                furnitureRotationDegrees = newRot,
+                placedFurnitureList = updatedList
+            )
         }
     }
 
     fun clearFurniturePlacement() {
-        _uiState.update { it.copy(isFurniturePlacementActive = false) }
+        _uiState.update { current ->
+            val activeId = current.selectedPlacedFurnitureId
+            if (activeId != null && current.placedFurnitureList.size > 1) {
+                val remaining = current.placedFurnitureList.filterNot { it.instanceId == activeId }
+                val nextActive = remaining.lastOrNull()
+                reprojectWorldAnchors(
+                    current.copy(
+                        placedFurnitureList = remaining,
+                        selectedPlacedFurnitureId = nextActive?.instanceId,
+                        selectedFurniture = nextActive?.item,
+                        furnitureWorldPosition = nextActive?.worldPosition,
+                        furnitureRotationDegrees = nextActive?.rotationDegrees ?: 0f,
+                        isFurniturePlacementActive = remaining.isNotEmpty()
+                    )
+                )
+            } else {
+                current.copy(
+                    isFurniturePlacementActive = false,
+                    placedFurnitureList = emptyList(),
+                    selectedPlacedFurnitureId = null,
+                    furnitureWorldPosition = null
+                )
+            }
+        }
     }
 
     fun addFurnitureToCart(furniture: FurnitureItem) {
         viewModelScope.launch {
-            // Konversi FurnitureItem ke Product sementara untuk dimasukkan ke Cart
             val productAdapter = Product(
                 id = furniture.id,
                 name = "${furniture.name} - ${furniture.type}",
                 brand = "IKEA (${furniture.articleNumber})",
-                category = com.tokobangunan.buildcraft.data.model.Category.KERAMIK_LANTAI,
+                category = Category.KERAMIK_LANTAI,
                 surfaceType = SurfaceType.LANTAI,
                 price = furniture.price,
                 unitLabel = "Unit",
@@ -295,21 +459,44 @@ class ARVisualizerViewModel(
             cartRepository.addToCart(
                 product = productAdapter,
                 quantity = 1,
-                notes = "Rekomendasi AR IKEA untuk ${furniture.roomCategory.displayName} (Kecocokan ${furniture.matchScore}%)"
+                notes = "IKEA Art. ${furniture.articleNumber} untuk ${furniture.roomCategory.displayName} (Kecocokan ${furniture.matchScore}%)"
             )
         }
     }
 
-    // ==================== AR VIRTUAL RULER 2-SISI & GESTURE PRESISI ====================
+    // ==================== AR VIRTUAL RULER 2-SISI WORLD-ANCHORED & GESTURE ====================
 
-    private var activeDragTarget: String? = null // "SPLIT", "A1", "B1", "A2", "B2", atau "FURNITURE"
+    private var activeDragTarget: String? = null // "SPLIT", "A1", "B1", "A2", "B2", "FURNITURE"
+
+    /**
+     * Menandai titik penggaris tepat pada posisi reticle bidik kamera di tengah layar.
+     * Memudahkan pengguna mengukur dengan mengarahkan kamera dari titik A ke titik B.
+     */
+    fun markPointAtReticle() {
+        val reticle = _uiState.value.aimReticleNorm
+        onScreenTappedForRuler(reticle.first, reticle.second)
+    }
 
     fun onScreenTapped(normalizedX: Float, normalizedY: Float) {
         val state = _uiState.value
         val x = normalizedX.coerceIn(0.03f, 0.97f)
         val y = normalizedY.coerceIn(0.10f, 0.90f)
         if (state.isFurniturePlacementActive) {
-            moveVirtualFurniture(x, y)
+            // Cek apakah menyentuh salah satu furnitur yang sudah ditempatkan
+            val tappedItem = state.placedFurnitureList.minByOrNull { placed ->
+                val proj = ARMeasurementHelper.projectWorldToScreen(placed.worldPosition, state.cameraPose)
+                hypot((x - proj.normX).toDouble(), (y - proj.normY).toDouble())
+            }
+            val hitDist = tappedItem?.let {
+                val proj = ARMeasurementHelper.projectWorldToScreen(it.worldPosition, state.cameraPose)
+                hypot((x - proj.normX).toDouble(), (y - proj.normY).toDouble())
+            } ?: 999.0
+
+            if (tappedItem != null && hitDist < 0.08 && tappedItem.instanceId != state.selectedPlacedFurnitureId) {
+                selectPlacedFurniture(tappedItem.instanceId)
+            } else {
+                moveVirtualFurniture(x, y)
+            }
         } else {
             onScreenTappedForRuler(x, y)
         }
@@ -320,45 +507,64 @@ class ARVisualizerViewModel(
         val x = normalizedX.coerceIn(0.03f, 0.97f)
         val y = normalizedY.coerceIn(0.10f, 0.90f)
 
-        // Prioritas 1: Geser tirai Before/After jika aktif dan sentuhan dekat garis pemisah
         if (state.isSplitCompareActive && kotlin.math.abs(x - state.splitPositionNorm) <= 0.085f) {
             activeDragTarget = "SPLIT"
             _uiState.update { it.copy(splitPositionNorm = x.coerceIn(0.08f, 0.92f)) }
             return
         }
 
-        // Prioritas 2: Pindahkan perabotan 3D jika mode furniture aktif
         if (state.isFurniturePlacementActive) {
+            // Jika drag dekat salah satu furnitur lain, pilih dulu furnitur itu
+            val nearestFurn = state.placedFurnitureList.minByOrNull { placed ->
+                val proj = ARMeasurementHelper.projectWorldToScreen(placed.worldPosition, state.cameraPose)
+                hypot((x - proj.normX).toDouble(), (y - proj.normY).toDouble())
+            }
+            if (nearestFurn != null) {
+                val proj = ARMeasurementHelper.projectWorldToScreen(nearestFurn.worldPosition, state.cameraPose)
+                if (hypot((x - proj.normX).toDouble(), (y - proj.normY).toDouble()) <= 0.14) {
+                    selectPlacedFurniture(nearestFurn.instanceId)
+                }
+            }
             activeDragTarget = "FURNITURE"
             moveVirtualFurniture(x, y)
             return
         }
 
-        val hitRadius = 0.095f
-
-        // Cek apakah sentuhan dekat salah satu pin penggaris yang sudah ada (Panjang / Lebar)
+        val hitRadius = 0.095
         val candidates = listOfNotNull(
-            state.rulerPointA?.let { "A1" to kotlin.math.hypot((x - it.first).toDouble(), (y - it.second).toDouble()) },
-            state.rulerPointB?.let { "B1" to kotlin.math.hypot((x - it.first).toDouble(), (y - it.second).toDouble()) },
-            state.rulerWidthPointA?.let { "A2" to kotlin.math.hypot((x - it.first).toDouble(), (y - it.second).toDouble()) },
-            state.rulerWidthPointB?.let { "B2" to kotlin.math.hypot((x - it.first).toDouble(), (y - it.second).toDouble()) }
+            state.rulerPointA?.let { "A1" to hypot((x - it.first).toDouble(), (y - it.second).toDouble()) },
+            state.rulerPointB?.let { "B1" to hypot((x - it.first).toDouble(), (y - it.second).toDouble()) },
+            state.rulerWidthPointA?.let { "A2" to hypot((x - it.first).toDouble(), (y - it.second).toDouble()) },
+            state.rulerWidthPointB?.let { "B2" to hypot((x - it.first).toDouble(), (y - it.second).toDouble()) }
         )
         val nearest = candidates.minByOrNull { it.second }
 
         if (nearest != null && nearest.second <= hitRadius) {
             activeDragTarget = nearest.first
-            updateRulerPin(nearest.first, x, y)
+            updateRulerPinWorld(nearest.first, x, y)
         } else {
-            // Mulai pengukuran baru pada sumbu aktif (1 = Panjang, 2 = Lebar) dengan swipe
+            val worldStart = ARMeasurementHelper.unprojectScreenToWorld(x, y, state.cameraPose)
             if (state.activeRulerAxis == 1) {
                 activeDragTarget = "B1"
                 _uiState.update { s ->
-                    s.copy(rulerPointA = Pair(x, y), rulerPointB = Pair(x, y), measuredDistanceM = 0.0)
+                    reprojectWorldAnchors(
+                        s.copy(
+                            rulerWorldPointA = worldStart,
+                            rulerWorldPointB = worldStart,
+                            measuredDistanceM = 0.0
+                        )
+                    )
                 }
             } else {
                 activeDragTarget = "B2"
                 _uiState.update { s ->
-                    s.copy(rulerWidthPointA = Pair(x, y), rulerWidthPointB = Pair(x, y), measuredWidthM = 0.0)
+                    reprojectWorldAnchors(
+                        s.copy(
+                            rulerWidthWorldPointA = worldStart,
+                            rulerWidthWorldPointB = worldStart,
+                            measuredWidthM = 0.0
+                        )
+                    )
                 }
             }
         }
@@ -371,7 +577,7 @@ class ARVisualizerViewModel(
         when (activeDragTarget) {
             "SPLIT" -> _uiState.update { it.copy(splitPositionNorm = x.coerceIn(0.08f, 0.92f)) }
             "FURNITURE" -> moveVirtualFurniture(x, y)
-            "A1", "B1", "A2", "B2" -> updateRulerPin(activeDragTarget!!, x, y)
+            "A1", "B1", "A2", "B2" -> updateRulerPinWorld(activeDragTarget!!, x, y)
         }
     }
 
@@ -382,30 +588,33 @@ class ARVisualizerViewModel(
         }
     }
 
-    private fun updateRulerPin(pin: String, x: Float, y: Float) {
+    private fun updateRulerPinWorld(pin: String, x: Float, y: Float) {
         _uiState.update { state ->
+            val worldPt = ARMeasurementHelper.unprojectScreenToWorld(x, y, state.cameraPose)
             when (pin) {
                 "A1", "B1" -> {
-                    val newA = if (pin == "A1") Pair(x, y) else state.rulerPointA
-                    val newB = if (pin == "B1") Pair(x, y) else state.rulerPointB
-                    val dist = if (newA != null && newB != null) {
-                        ARMeasurementHelper.estimatePhysicalDistance(
-                            newA.first, newA.second, newB.first, newB.second,
-                            state.adaptiveHorizonYNorm, state.cameraHeightM
+                    val newWA = if (pin == "A1") worldPt else state.rulerWorldPointA
+                    val newWB = if (pin == "B1") worldPt else state.rulerWorldPointB
+                    val dist = if (newWA != null && newWB != null) ARMeasurementHelper.distance3D(newWA, newWB) else null
+                    reprojectWorldAnchors(
+                        state.copy(
+                            rulerWorldPointA = newWA,
+                            rulerWorldPointB = newWB,
+                            measuredDistanceM = dist
                         )
-                    } else null
-                    state.copy(rulerPointA = newA, rulerPointB = newB, measuredDistanceM = dist)
+                    )
                 }
                 else -> {
-                    val newA = if (pin == "A2") Pair(x, y) else state.rulerWidthPointA
-                    val newB = if (pin == "B2") Pair(x, y) else state.rulerWidthPointB
-                    val dist = if (newA != null && newB != null) {
-                        ARMeasurementHelper.estimatePhysicalDistance(
-                            newA.first, newA.second, newB.first, newB.second,
-                            state.adaptiveHorizonYNorm, state.cameraHeightM
+                    val newWA = if (pin == "A2") worldPt else state.rulerWidthWorldPointA
+                    val newWB = if (pin == "B2") worldPt else state.rulerWidthWorldPointB
+                    val dist = if (newWA != null && newWB != null) ARMeasurementHelper.distance3D(newWA, newWB) else null
+                    reprojectWorldAnchors(
+                        state.copy(
+                            rulerWidthWorldPointA = newWA,
+                            rulerWidthWorldPointB = newWB,
+                            measuredWidthM = dist
                         )
-                    } else null
-                    state.copy(rulerWidthPointA = newA, rulerWidthPointB = newB, measuredWidthM = dist)
+                    )
                 }
             }
         }
@@ -413,86 +622,134 @@ class ARVisualizerViewModel(
 
     private fun onScreenTappedForRuler(normalizedX: Float, normalizedY: Float) {
         _uiState.update { state ->
-            if (state.activeRulerAxis == 1) {
-                if (state.rulerPointA == null) {
-                    state.copy(rulerPointA = Pair(normalizedX, normalizedY), rulerPointB = null, measuredDistanceM = null)
-                } else if (state.rulerPointB == null) {
-                    val pA = state.rulerPointA
-                    val distance = ARMeasurementHelper.estimatePhysicalDistance(
-                        pA.first, pA.second, normalizedX, normalizedY,
-                        state.adaptiveHorizonYNorm, state.cameraHeightM
-                    )
-                    state.copy(rulerPointB = Pair(normalizedX, normalizedY), measuredDistanceM = distance)
+            val tappedWorld = ARMeasurementHelper.unprojectScreenToWorld(normalizedX, normalizedY, state.cameraPose)
+            val updated = if (state.activeRulerAxis == 1) {
+                if (state.rulerWorldPointA == null) {
+                    state.copy(rulerWorldPointA = tappedWorld, rulerWorldPointB = null, measuredDistanceM = null)
+                } else if (state.rulerWorldPointB == null) {
+                    val wA = state.rulerWorldPointA
+                    val distance = ARMeasurementHelper.distance3D(wA, tappedWorld)
+                    state.copy(rulerWorldPointB = tappedWorld, measuredDistanceM = distance)
                 } else {
                     val pA = state.rulerPointA
                     val pB = state.rulerPointB
                     val hitRadius = 0.095
-                    val distA = kotlin.math.hypot((normalizedX - pA.first).toDouble(), (normalizedY - pA.second).toDouble())
-                    val distB = kotlin.math.hypot((normalizedX - pB.first).toDouble(), (normalizedY - pB.second).toDouble())
+                    val distA = pA?.let { hypot((normalizedX - it.first).toDouble(), (normalizedY - it.second).toDouble()) } ?: 99.0
+                    val distB = pB?.let { hypot((normalizedX - it.first).toDouble(), (normalizedY - it.second).toDouble()) } ?: 99.0
                     when {
                         distA <= hitRadius && distA <= distB -> {
-                            val d = ARMeasurementHelper.estimatePhysicalDistance(
-                                normalizedX, normalizedY, pB.first, pB.second, state.adaptiveHorizonYNorm, state.cameraHeightM
-                            )
-                            state.copy(rulerPointA = Pair(normalizedX, normalizedY), measuredDistanceM = d)
+                            val d = ARMeasurementHelper.distance3D(tappedWorld, state.rulerWorldPointB)
+                            state.copy(rulerWorldPointA = tappedWorld, measuredDistanceM = d)
                         }
                         distB <= hitRadius -> {
-                            val d = ARMeasurementHelper.estimatePhysicalDistance(
-                                pA.first, pA.second, normalizedX, normalizedY, state.adaptiveHorizonYNorm, state.cameraHeightM
-                            )
-                            state.copy(rulerPointB = Pair(normalizedX, normalizedY), measuredDistanceM = d)
+                            val d = ARMeasurementHelper.distance3D(state.rulerWorldPointA, tappedWorld)
+                            state.copy(rulerWorldPointB = tappedWorld, measuredDistanceM = d)
                         }
-                        else -> state.copy(rulerPointA = Pair(normalizedX, normalizedY), rulerPointB = null, measuredDistanceM = null)
+                        else -> state.copy(rulerWorldPointA = tappedWorld, rulerWorldPointB = null, measuredDistanceM = null)
                     }
                 }
             } else {
-                // Sumbu 2: Lebar
-                if (state.rulerWidthPointA == null) {
-                    state.copy(rulerWidthPointA = Pair(normalizedX, normalizedY), rulerWidthPointB = null, measuredWidthM = null)
-                } else if (state.rulerWidthPointB == null) {
-                    val pA = state.rulerWidthPointA
-                    val distance = ARMeasurementHelper.estimatePhysicalDistance(
-                        pA.first, pA.second, normalizedX, normalizedY,
-                        state.adaptiveHorizonYNorm, state.cameraHeightM
-                    )
-                    state.copy(rulerWidthPointB = Pair(normalizedX, normalizedY), measuredWidthM = distance)
+                if (state.rulerWidthWorldPointA == null) {
+                    state.copy(rulerWidthWorldPointA = tappedWorld, rulerWidthWorldPointB = null, measuredWidthM = null)
+                } else if (state.rulerWidthWorldPointB == null) {
+                    val wA = state.rulerWidthWorldPointA
+                    val distance = ARMeasurementHelper.distance3D(wA, tappedWorld)
+                    state.copy(rulerWidthWorldPointB = tappedWorld, measuredWidthM = distance)
                 } else {
                     val pA = state.rulerWidthPointA
                     val pB = state.rulerWidthPointB
                     val hitRadius = 0.095
-                    val distA = kotlin.math.hypot((normalizedX - pA.first).toDouble(), (normalizedY - pA.second).toDouble())
-                    val distB = kotlin.math.hypot((normalizedX - pB.first).toDouble(), (normalizedY - pB.second).toDouble())
+                    val distA = pA?.let { hypot((normalizedX - it.first).toDouble(), (normalizedY - it.second).toDouble()) } ?: 99.0
+                    val distB = pB?.let { hypot((normalizedX - it.first).toDouble(), (normalizedY - it.second).toDouble()) } ?: 99.0
                     when {
                         distA <= hitRadius && distA <= distB -> {
-                            val d = ARMeasurementHelper.estimatePhysicalDistance(
-                                normalizedX, normalizedY, pB.first, pB.second, state.adaptiveHorizonYNorm, state.cameraHeightM
-                            )
-                            state.copy(rulerWidthPointA = Pair(normalizedX, normalizedY), measuredWidthM = d)
+                            val d = ARMeasurementHelper.distance3D(tappedWorld, state.rulerWidthWorldPointB)
+                            state.copy(rulerWidthWorldPointA = tappedWorld, measuredWidthM = d)
                         }
                         distB <= hitRadius -> {
-                            val d = ARMeasurementHelper.estimatePhysicalDistance(
-                                pA.first, pA.second, normalizedX, normalizedY, state.adaptiveHorizonYNorm, state.cameraHeightM
-                            )
-                            state.copy(rulerWidthPointB = Pair(normalizedX, normalizedY), measuredWidthM = d)
+                            val d = ARMeasurementHelper.distance3D(state.rulerWidthWorldPointA, tappedWorld)
+                            state.copy(rulerWidthWorldPointB = tappedWorld, measuredWidthM = d)
                         }
-                        else -> state.copy(rulerWidthPointA = Pair(normalizedX, normalizedY), rulerWidthPointB = null, measuredWidthM = null)
+                        else -> state.copy(rulerWidthWorldPointA = tappedWorld, rulerWidthWorldPointB = null, measuredWidthM = null)
                     }
                 }
             }
+            reprojectWorldAnchors(updated)
         }
         refreshRecommendations()
     }
 
+    /**
+     * Memproyeksikan ulang seluruh jangkar 3D dunia (titik A/B, furnitur, & titik bidik tengah)
+     * ke koordinat layar 2D sesuai pose kamera terbaru.
+     */
+    private fun reprojectWorldAnchors(state: ARPreviewState): ARPreviewState {
+        val pose = state.cameraPose
+
+        val pA1 = state.rulerWorldPointA?.let {
+            val p = ARMeasurementHelper.projectWorldToScreen(it, pose)
+            Pair(p.normX, p.normY)
+        }
+        val pB1 = state.rulerWorldPointB?.let {
+            val p = ARMeasurementHelper.projectWorldToScreen(it, pose)
+            Pair(p.normX, p.normY)
+        }
+        val pA2 = state.rulerWidthWorldPointA?.let {
+            val p = ARMeasurementHelper.projectWorldToScreen(it, pose)
+            Pair(p.normX, p.normY)
+        }
+        val pB2 = state.rulerWidthWorldPointB?.let {
+            val p = ARMeasurementHelper.projectWorldToScreen(it, pose)
+            Pair(p.normX, p.normY)
+        }
+
+        val activeFurnNorm = state.furnitureWorldPosition?.let {
+            val p = ARMeasurementHelper.projectWorldToScreen(it, pose)
+            Pair(p.normX, p.normY)
+        } ?: state.furniturePlacementOffsetNorm
+
+        val aimWorld = ARMeasurementHelper.unprojectScreenToWorld(
+            state.aimReticleNorm.first,
+            state.aimReticleNorm.second,
+            pose
+        )
+
+        val liveDist: Double? = when {
+            state.activeRulerAxis == 1 && state.rulerWorldPointA != null && state.rulerWorldPointB == null ->
+                ARMeasurementHelper.distance3D(state.rulerWorldPointA, aimWorld)
+            state.activeRulerAxis == 2 && state.rulerWidthWorldPointA != null && state.rulerWidthWorldPointB == null ->
+                ARMeasurementHelper.distance3D(state.rulerWidthWorldPointA, aimWorld)
+            else -> null
+        }
+
+        return state.copy(
+            rulerPointA = pA1,
+            rulerPointB = pB1,
+            rulerWidthPointA = pA2,
+            rulerWidthPointB = pB2,
+            furniturePlacementOffsetNorm = activeFurnNorm,
+            aimTargetWorldPoint = aimWorld,
+            liveAimDistanceM = liveDist
+        )
+    }
+
     fun resetRuler() {
-        _uiState.update {
-            it.copy(
-                activeRulerAxis = 1,
-                rulerPointA = null,
-                rulerPointB = null,
-                measuredDistanceM = null,
-                rulerWidthPointA = null,
-                rulerWidthPointB = null,
-                measuredWidthM = null
+        _uiState.update { state ->
+            reprojectWorldAnchors(
+                state.copy(
+                    activeRulerAxis = 1,
+                    rulerPointA = null,
+                    rulerPointB = null,
+                    rulerWorldPointA = null,
+                    rulerWorldPointB = null,
+                    measuredDistanceM = null,
+                    rulerWidthPointA = null,
+                    rulerWidthPointB = null,
+                    rulerWidthWorldPointA = null,
+                    rulerWidthWorldPointB = null,
+                    measuredWidthM = null,
+                    liveAimDistanceM = null
+                )
             )
         }
         refreshRecommendations()

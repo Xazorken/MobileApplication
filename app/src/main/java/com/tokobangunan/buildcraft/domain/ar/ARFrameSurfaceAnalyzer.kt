@@ -19,6 +19,8 @@ class ARFrameSurfaceAnalyzer(
     data class SurfaceAnalysisResult(
         val horizonYNorm: Float,
         val rollDegrees: Float,
+        val yawRad: Float,
+        val pitchRad: Float,
         val wallBrightness: Float,
         val floorBrightness: Float,
         val dominantSurface: SurfaceType,
@@ -48,6 +50,8 @@ class ARFrameSurfaceAnalyzer(
 
             val sensorHorizon = orientationTracker.latestHorizonYNorm
             val rollDeg = orientationTracker.latestRollDegrees
+            val yawRad = orientationTracker.latestYawRad
+            val pitchRad = orientationTracker.latestPitchRad
 
             // Tentukan apakah buffer landscape atau portrait berdasarkan rotationDegrees
             // Di sebagian besar HP portrait, sensor kamera landscape (width > height, rotation = 90/270)
@@ -152,6 +156,8 @@ class ARFrameSurfaceAnalyzer(
                 SurfaceAnalysisResult(
                     horizonYNorm = smoothedVisionHorizon,
                     rollDegrees = rollDeg,
+                    yawRad = yawRad,
+                    pitchRad = pitchRad,
                     wallBrightness = wallBrightness,
                     floorBrightness = floorBrightness,
                     dominantSurface = dominantSurface,

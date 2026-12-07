@@ -36,10 +36,7 @@ class FurnitureRepositoryImpl(
         furnitureDao.getFurnitureById(id)?.toDomainModel()
 
     override suspend fun seedInitialDataIfNeeded() {
-        val count = furnitureDao.getCount()
-        if (count == 0) {
-            val entities = SeedData.initialFurniture.map { FurnitureEntity.fromDomainModel(it) }
-            furnitureDao.insertFurnitureList(entities)
-        }
+        val entities = SeedData.initialFurniture.map { FurnitureEntity.fromDomainModel(it) }
+        furnitureDao.insertFurnitureList(entities)
     }
 }

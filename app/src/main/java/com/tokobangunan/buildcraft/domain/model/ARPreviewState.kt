@@ -6,10 +6,45 @@ import com.tokobangunan.buildcraft.data.model.RoomType
 import com.tokobangunan.buildcraft.data.model.SurfaceType
 
 /**
+ * Titik koordinat fisik 3D dalam ruang dunia (satuan meter) relatif terhadap posisi kamera awal.
+ * - xM: lateral (+ kanan, - kiri)
+ * - yM: vertikal (+ atas, - bawah; bidang lantai berada pada yM = -cameraHeightM)
+ * - zM: kedalaman (+ depan arah kamera)
+ */
+data class ARWorldPoint(
+    val xM: Float,
+    val yM: Float,
+    val zM: Float
+)
+
+/**
+ * Pose orientasi kamera 3D real-time dari Sensor Fusion (Yaw, Pitch, Roll, Horizon, Tinggi HP).
+ */
+data class ARCameraPose(
+    val yawRad: Float = 0f,
+    val pitchRad: Float = -0.15f,
+    val rollRad: Float = 0f,
+    val horizonYNorm: Float = 0.44f,
+    val cameraHeightM: Double = 1.40
+)
+
+/**
+ * Item furnitur nyata IKEA yang ditempatkan di koordinat 3D lantai AR.
+ */
+data class PlacedARFurniture(
+    val instanceId: String,
+    val item: FurnitureItem,
+    val worldPosition: ARWorldPoint,
+    val rotationDegrees: Float = 0f
+)
+
+/**
  * State visualizer preview AR real-time di atas feed kamera.
- * Mendukung deteksi adaptif tembok vs lantai secara real-time (Sensor Fusion + Vision),
- * kunci bidang (Plane Lock), perbandingan Before/After, penggaris 2-sisi (Panjang x Lebar),
- * serta proyeksi perabotan virtual 3D IKEA sesuai kategori.
+ * Mendukung:
+ * - World-space 3D anchoring agar titik penggaris, garis ukur, dan furnitur mengikuti pergerakan & jarak kamera
+ * - Deteksi adaptif tembok vs lantai secara real-time (Sensor Fusion + Vision)
+ * - Kunci bidang (Plane Lock), Before/After Split Compare, penggaris 2-sisi (Panjang x Lebar)
+ * - Penempatan multi-furnitur dari dataset IKEA nyata
  */
 data class ARPreviewState(
     val selectedProduct: Product? = null,
@@ -21,14 +56,17 @@ data class ARPreviewState(
     val tileLengthCm: Int = 60,
     val groutWidthMm: Float = 2.5f,
     val isSimulationActive: Boolean = true,
-    val isAdaptiveDualMode: Boolean = true, // Otomatis deteksi & render Tembok + Lantai sekaligus
+    val isAdaptiveDualMode: Boolean = true,
     val opacity: Float = 0.85f,
     val texturePattern: String = "Marble",
     val detectedPlaneConfidence: Float = 0.92f,
 
-    // Parameter Adaptive Tracking Real-Time (Sensor + CameraX Vision)
-    val adaptiveHorizonYNorm: Float = 0.44f, // Posisi batas tembok-lantai ternormalisasi (0.0 atas - 1.0 bawah)
-    val rollDegrees: Float = 0f,             // Kemiringan horizon kamera (derajat)
+    // Parameter Adaptive Tracking Real-Time (Sensor 3-DOF + CameraX Vision)
+    val adaptiveHorizonYNorm: Float = 0.44f,
+    val rollDegrees: Float = 0f,
+    val yawRad: Float = 0f,
+    val pitchRad: Float = -0.15f,
+    val cameraPose: ARCameraPose = ARCameraPose(),
     val detectedDominantSurface: SurfaceType = SurfaceType.LANTAI,
     val wallBrightness: Float = 0.55f,
     val floorBrightness: Float = 0.55f,
@@ -42,24 +80,35 @@ data class ARPreviewState(
     val isSplitCompareActive: Boolean = false,
     val splitPositionNorm: Float = 0.5f,
 
-    // Deteksi Ruangan AR & Rekomendasi Perabotan IKEA
+    // Deteksi Ruangan AR & Rekomendasi + Katalog Lengkap Dataset IKEA Nyata
     val detectedRoom: RoomType = RoomType.RUANG_TAMU,
     val detectedRoomConfidence: Float = 0.94f,
     val detectedRoomFeatures: String = "Bidang lantai luas & dinding utama terdeteksi (Ruang Tamu)",
     val recommendedFurniture: List<FurnitureItem> = emptyList(),
+    val allFurnitureCatalog: List<FurnitureItem> = emptyList(),
     val selectedFurniture: FurnitureItem? = null,
 
-    // Penempatan Virtual Furniture 3D di AR
+    // Penempatan Virtual Furniture 3D World-Anchored di AR (Mendukung Multi-Furnitur)
     val isFurniturePlacementActive: Boolean = false,
     val furniturePlacementOffsetNorm: Pair<Float, Float> = Pair(0.5f, 0.72f),
+    val furnitureWorldPosition: ARWorldPoint? = null,
     val furnitureRotationDegrees: Float = 0f,
+    val placedFurnitureList: List<PlacedARFurniture> = emptyList(),
+    val selectedPlacedFurnitureId: String? = null,
 
-    // AR Virtual Ruler 2-Sisi: Sisi 1 (Panjang) & Sisi 2 (Lebar)
+    // AR Virtual Ruler 2-Sisi World-Anchored (Panjang & Lebar + Live Aim Preview)
     val activeRulerAxis: Int = 1, // 1 = Panjang, 2 = Lebar
     val rulerPointA: Pair<Float, Float>? = null,
     val rulerPointB: Pair<Float, Float>? = null,
+    val rulerWorldPointA: ARWorldPoint? = null,
+    val rulerWorldPointB: ARWorldPoint? = null,
     val measuredDistanceM: Double? = null,
     val rulerWidthPointA: Pair<Float, Float>? = null,
     val rulerWidthPointB: Pair<Float, Float>? = null,
-    val measuredWidthM: Double? = null
+    val rulerWidthWorldPointA: ARWorldPoint? = null,
+    val rulerWidthWorldPointB: ARWorldPoint? = null,
+    val measuredWidthM: Double? = null,
+    val aimReticleNorm: Pair<Float, Float> = Pair(0.5f, 0.62f),
+    val aimTargetWorldPoint: ARWorldPoint? = null,
+    val liveAimDistanceM: Double? = null
 )
