@@ -4,6 +4,7 @@ import android.view.ViewGroup
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.Preview
+import androidx.camera.core.UseCase
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.compose.animation.core.Spring
@@ -31,10 +32,11 @@ import com.tokobangunan.buildcraft.domain.model.ARPreviewState
 import java.util.concurrent.Executors
 
 /**
- * Lapisan kamera AR — TIDAK diubah dari versi sebelumnya (dipindah apa adanya dari
- * ARVisualizerScreen): CameraX preview + analyzer adaptif, sensor orientasi, dan overlay
- * Canvas (permukaan cat/keramik, perabot 3D, penggaris, tirai before/after) beserta
- * gesture ketuk/seret. Kontrol UI Figma digambar di atas lapisan ini.
+ * Lapisan kamera mode klasik (dipakai bila ARCore tidak tersedia atau dipilih pengguna):
+ * CameraX preview + analyzer adaptif, sensor orientasi, dan overlay Canvas (permukaan
+ * cat/keramik, perabot, penggaris, tirai before/after) beserta gesture ketuk/seret.
+ * Logika gambarnya tidak berubah; yang ditambahkan hanya pelepasan CameraX saat lapisan
+ * dibuang. Kontrol UI Figma digambar di atas lapisan ini.
  */
 @Composable
 internal fun ARCameraLayer(
@@ -53,10 +55,16 @@ internal fun ARCameraLayer(
         }
     }
 
+    // Use case CameraX milik lapisan ini. Saat lapisan keluar dari komposisi (beralih ke
+    // ARCore atau keluar layar) use case dilepas saat itu juga, bukan menunggu lifecycle
+    // layar berhenti, supaya CameraX dan sesi ARCore tidak pernah memegang kamera bersamaan.
+    val cameraBinding = remember { CameraXBinding() }
+
     DisposableEffect(lifecycleOwner) {
         orientationTracker.start()
         onDispose {
             orientationTracker.stop()
+            cameraBinding.release()
             analysisExecutor.shutdown()
         }
     }
@@ -87,6 +95,8 @@ internal fun ARCameraLayer(
 
                 val cameraProviderFuture = ProcessCameraProvider.getInstance(ctx)
                 cameraProviderFuture.addListener({
+                    // Lapisan sudah dibuang sebelum CameraX siap: jangan membuka kamera lagi.
+                    if (cameraBinding.isReleased) return@addListener
                     val cameraProvider = cameraProviderFuture.get()
                     val preview = Preview.Builder().build().also {
                         it.setSurfaceProvider(previewView.surfaceProvider)
@@ -122,6 +132,7 @@ internal fun ARCameraLayer(
                             preview,
                             imageAnalysis
                         )
+                        cameraBinding.attach(cameraProvider, preview, imageAnalysis)
                     } catch (_: Exception) {
                         // Fallback jika kamera perangkat tidak tersedia dalam emulator
                     }
@@ -174,5 +185,27 @@ internal fun ARCameraLayer(
                 smoothedRollDegrees = smoothedRollDeg
             )
         }
+    }
+}
+
+/** Use case CameraX yang sedang diikat lapisan ini. Hanya diakses di main thread. */
+private class CameraXBinding {
+    var isReleased = false
+        private set
+
+    private var provider: ProcessCameraProvider? = null
+    private var useCases: List<UseCase> = emptyList()
+
+    fun attach(provider: ProcessCameraProvider, vararg boundUseCases: UseCase) {
+        this.provider = provider
+        useCases = boundUseCases.toList()
+    }
+
+    fun release() {
+        isReleased = true
+        useCases.filterIsInstance<ImageAnalysis>().forEach { it.clearAnalyzer() }
+        provider?.unbind(*useCases.toTypedArray())
+        provider = null
+        useCases = emptyList()
     }
 }

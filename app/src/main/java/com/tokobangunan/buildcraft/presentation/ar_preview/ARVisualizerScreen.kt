@@ -1,9 +1,12 @@
 package com.tokobangunan.buildcraft.presentation.ar_preview
 
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -16,25 +19,35 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import com.tokobangunan.buildcraft.data.model.FurnitureItem
 import com.tokobangunan.buildcraft.data.model.Product
 import com.tokobangunan.buildcraft.data.model.SurfaceType
 import com.tokobangunan.buildcraft.domain.calculator.MaterialEstimatorEngine
 import com.tokobangunan.buildcraft.domain.model.ARPreviewState
+import com.tokobangunan.buildcraft.domain.model.ArEngine
+import com.tokobangunan.buildcraft.domain.model.ArFallbackReason
 import com.tokobangunan.buildcraft.presentation.ar_preview.components.ARPaintPanel
 import com.tokobangunan.buildcraft.presentation.ar_preview.components.ARRulerPill
 import com.tokobangunan.buildcraft.presentation.ar_preview.components.ARScrim
 import com.tokobangunan.buildcraft.presentation.ar_preview.components.ARSideTools
 import com.tokobangunan.buildcraft.presentation.ar_preview.components.ARTilePanel
 import com.tokobangunan.buildcraft.presentation.ar_preview.components.ARTopBar
+import com.tokobangunan.buildcraft.presentation.ar_preview.components.ArCoreIntroNotice
+import com.tokobangunan.buildcraft.presentation.ar_preview.components.WallNotFoundNotice
+import com.tokobangunan.buildcraft.presentation.ar_preview.components.ArEngineSwitch
+import com.tokobangunan.buildcraft.presentation.ar_preview.components.ArModeSuggestionRow
+import com.tokobangunan.buildcraft.presentation.ar_preview.components.ArNoticeCard
 import com.tokobangunan.buildcraft.presentation.ar_preview.components.DetectionPill
 import com.tokobangunan.buildcraft.presentation.ar_preview.components.FurnitureActionBar
 import com.tokobangunan.buildcraft.presentation.ar_preview.components.FurnitureControlArc
@@ -42,7 +55,10 @@ import com.tokobangunan.buildcraft.presentation.ar_preview.components.FurnitureH
 import com.tokobangunan.buildcraft.presentation.ar_preview.components.FurnitureLabelCard
 import com.tokobangunan.buildcraft.presentation.ar_preview.components.FurnitureStrip
 import com.tokobangunan.buildcraft.presentation.ar_preview.components.GlassPill
+import com.tokobangunan.buildcraft.presentation.ar_preview.components.ManualWallButton
+import com.tokobangunan.buildcraft.presentation.ar_preview.components.ManualWallGuide
 import com.tokobangunan.buildcraft.presentation.ar_preview.components.RoomSelectorRow
+import com.tokobangunan.buildcraft.presentation.ar_preview.components.fallbackNotice
 import com.tokobangunan.buildcraft.presentation.components.AppIcons
 
 /** Ukuran ruang default bila penggaris AR belum dipakai (sama dengan versi lama: 4 × 3 m). */
@@ -52,7 +68,8 @@ private const val DEFAULT_WALL_HEIGHT_M = 3.0
 
 /**
  * Layar AR — Figma 03 (Perabotan) / 04 (Cat Dinding) / 05 (Keramik).
- * Satu layar dengan mode switcher; lapisan kamera + Canvas lama ada di [ARCameraLayer].
+ * Satu layar dengan pemilih mode 3 aset. Kamera & permukaan ada di [ArSurfaceLayer]:
+ * ARSceneView (ARCore) bila tersedia, atau mode klasik CameraX + Canvas ([ARCameraLayer]).
  *
  * @param mode mode aktif, di-hoist ke navigasi agar Beranda/Katalog bisa membuka mode tertentu.
  * @param products katalog produk (sumber swatch cat & keramik).
@@ -72,6 +89,11 @@ fun ARVisualizerScreen(
 ) {
     val state by viewModel.uiState.collectAsState()
     val context = LocalContext.current
+    val density = LocalDensity.current
+    // Cek dukungan ARCore tiap layar dibuka; hasilnya menentukan state.arSession.engine.
+    val arInstaller = rememberArCoreInstaller(viewModel)
+    val session = state.arSession
+    val arCore = session.engine == ArEngine.ARCORE
 
     val paints = remember(products) { products.filter { it.isPaint } }
     val tiles = remember(products) { products.filter { it.isTile } }
@@ -95,12 +117,39 @@ fun ARVisualizerScreen(
         }
     }
 
+    // Dinding manual milik mode Cat: pindah mode membatalkan pemilihan titik (dinding jadi tetap ada).
+    LaunchedEffect(mode) {
+        if (mode != ARMode.CAT && viewModel.uiState.value.arSession.manualWallStep.isPicking) {
+            viewModel.cancelManualWall()
+        }
+    }
+    // Tombol kembali sistem membatalkan pemilihan titik dulu, bukan langsung menutup layar.
+    BackHandler(enabled = session.manualWallStep.isPicking) { viewModel.cancelManualWall() }
+
     var sheetExpanded by rememberSaveable { mutableStateOf(true) }
     var showRooms by rememberSaveable { mutableStateOf(false) }
     var tilePattern by rememberSaveable { mutableStateOf(TilePattern.LURUS) }
+    var isCoaching by remember { mutableStateOf(false) }
+    var dismissedFallback by rememberSaveable { mutableStateOf<ArFallbackReason?>(null) }
+    var arIntroDismissed by rememberSaveable { mutableStateOf(false) }
+    var dismissedSuggestion by rememberSaveable { mutableStateOf<SurfaceType?>(null) }
+    var wallHelpDismissed by rememberSaveable { mutableStateOf(false) }
+
+    // Tinggi kontrol atas/bawah → ruang untuk kartu coaching SceneView agar tidak tertutup.
+    var topChromePx by remember { mutableIntStateOf(0) }
+    var bottomChromePx by remember { mutableIntStateOf(0) }
+    val chromePadding = with(density) {
+        PaddingValues(top = topChromePx.toDp() + 8.dp, bottom = bottomChromePx.toDp())
+    }
 
     Box(Modifier.fillMaxSize()) {
-        ARCameraLayer(viewModel = viewModel, state = state)
+        ArSurfaceLayer(
+            viewModel = viewModel,
+            state = state,
+            mode = mode,
+            chromePadding = chromePadding,
+            onCoachingChanged = { isCoaching = it },
+        )
 
         ARScrim(top = true, height = 200.dp, modifier = Modifier.align(Alignment.TopCenter))
         if (mode == ARMode.PERABOTAN) {
@@ -112,7 +161,8 @@ fun ARVisualizerScreen(
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .statusBarsPadding()
-                .padding(top = 8.dp),
+                .padding(top = 8.dp)
+                .onSizeChanged { topChromePx = it.height },
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
@@ -124,11 +174,22 @@ fun ARVisualizerScreen(
                     Toast.makeText(context, "Ambil foto AR belum tersedia", Toast.LENGTH_SHORT).show()
                 }
             )
-            DetectionPill(
-                text = detectionText(state, mode),
-                live = state.isTrackingLive || state.isPlaneLocked,
-                onClick = if (mode == ARMode.PERABOTAN) ({ showRooms = !showRooms }) else null
-            )
+            // Selama kartu coaching SceneView tampil, pill status disembunyikan agar pesannya tidak dobel.
+            if (!(arCore && isCoaching)) {
+                DetectionPill(
+                    text = if (arCore) {
+                        arDetectionText(
+                            session = session,
+                            mode = mode,
+                            roomName = state.detectedRoom.displayName.takeIf { mode == ARMode.PERABOTAN },
+                        )
+                    } else {
+                        detectionText(state, mode)
+                    },
+                    live = if (arCore) arDetectionLive(session) else state.isTrackingLive || state.isPlaneLocked,
+                    onClick = if (mode == ARMode.PERABOTAN) ({ showRooms = !showRooms }) else null
+                )
+            }
             if (mode == ARMode.PERABOTAN && showRooms) {
                 RoomSelectorRow(
                     selected = state.detectedRoom,
@@ -136,6 +197,47 @@ fun ARVisualizerScreen(
                         viewModel.setDetectedRoom(it)
                         showRooms = false
                     }
+                )
+            }
+
+            // Satu kartu status sekaligus, urut prioritas.
+            val fallback = fallbackNotice(session.fallbackReason)
+                ?.takeIf { session.engine == ArEngine.KLASIK && dismissedFallback != session.fallbackReason }
+            val inView = session.surfaces.inView
+            val suggestions = if (inView != null && inView != dismissedSuggestion) suggestedModes(mode, inView) else emptyList()
+            when {
+                arCore && mode == ARMode.CAT && session.manualWallStep.isPicking -> ManualWallGuide(
+                    step = session.manualWallStep,
+                    issue = session.manualWallIssue,
+                    onCancel = viewModel::cancelManualWall,
+                )
+                fallback != null -> ArNoticeCard(
+                    notice = fallback,
+                    onPrimary = {
+                        if (session.fallbackReason == ArFallbackReason.CHECK_FAILED) arInstaller.recheck()
+                        else arInstaller.requestInstall()
+                    },
+                    onSecondary = { dismissedFallback = session.fallbackReason },
+                )
+                // Dinding tak kunjung terdeteksi (umumnya dinding polos) → tawarkan dinding manual.
+                !isCoaching && !wallHelpDismissed && shouldOfferManualWall(session, mode) -> ArNoticeCard(
+                    notice = WallNotFoundNotice,
+                    onPrimary = viewModel::startManualWall,
+                    onSecondary = { wallHelpDismissed = true },
+                )
+                arCore && !isCoaching && !arIntroDismissed -> ArNoticeCard(
+                    notice = ArCoreIntroNotice,
+                    onPrimary = {
+                        arIntroDismissed = true
+                        viewModel.useClassicArMode()
+                    },
+                    onSecondary = { arIntroDismissed = true },
+                )
+                arCore && !isCoaching && inView != null && suggestions.isNotEmpty() -> ArModeSuggestionRow(
+                    surfaceLabel = surfaceLabel(inView),
+                    modes = suggestions,
+                    onSelect = onModeChange,
+                    onDismiss = { dismissedSuggestion = inView },
                 )
             }
         }
@@ -154,16 +256,20 @@ fun ARVisualizerScreen(
                 onOpenCatalog = onOpenCatalog,
                 onAddToDesign = onAddToDesign,
                 onTransferToEstimator = onTransferToEstimator,
+                arCore = arCore,
+                onHeightChanged = { bottomChromePx = it },
             )
 
             ARMode.PERABOTAN -> FurnitureModeOverlay(
                 state = state,
                 viewModel = viewModel,
+                arCore = arCore,
                 onToggleRooms = { showRooms = !showRooms },
                 onOpenFurniture = onOpenFurniture,
                 onAddedToCart = {
                     Toast.makeText(context, "Ditambahkan ke keranjang", Toast.LENGTH_SHORT).show()
-                }
+                },
+                onHeightChanged = { bottomChromePx = it },
             )
         }
     }
@@ -181,9 +287,22 @@ private fun detectionText(state: ARPreviewState, mode: ARMode): String {
     }
 }
 
+/**
+ * Tombol ganti mesin AR: di mode AR → "Mode klasik"; di mode klasik → "Mode AR" (hanya bila
+ * ARCore siap di perangkat ini).
+ */
+@Composable
+private fun EngineSwitch(state: ARPreviewState, viewModel: ARVisualizerViewModel) {
+    val session = state.arSession
+    when {
+        session.engine == ArEngine.ARCORE -> ArEngineSwitch(arActive = true, onClick = viewModel::useClassicArMode)
+        session.isArCoreReady -> ArEngineSwitch(arActive = false, onClick = viewModel::useArCoreMode)
+    }
+}
+
 /** Mode Cat & Keramik: alat samping, badge keramik, penggaris, dan bottom sheet material. */
 @Composable
-private fun androidx.compose.foundation.layout.BoxScope.MaterialModeOverlay(
+private fun BoxScope.MaterialModeOverlay(
     mode: ARMode,
     state: ARPreviewState,
     viewModel: ARVisualizerViewModel,
@@ -196,6 +315,8 @@ private fun androidx.compose.foundation.layout.BoxScope.MaterialModeOverlay(
     onOpenCatalog: () -> Unit,
     onAddToDesign: (Product, Double, Double, Double) -> Unit,
     onTransferToEstimator: (Product, Double, Double) -> Unit,
+    arCore: Boolean,
+    onHeightChanged: (Int) -> Unit,
 ) {
     val lengthM = state.measuredDistanceM?.takeIf { it > 0 } ?: DEFAULT_LENGTH_M
     val widthM = state.measuredWidthM?.takeIf { it > 0 } ?: DEFAULT_WIDTH_M
@@ -214,7 +335,10 @@ private fun androidx.compose.foundation.layout.BoxScope.MaterialModeOverlay(
     }
 
     Column(
-        modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
+        modifier = Modifier
+            .align(Alignment.BottomCenter)
+            .fillMaxWidth()
+            .onSizeChanged { onHeightChanged(it.height) },
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         // Badge keramik (kiri) + alat kamera (kanan), ditumpuk di atas sheet agar tidak bertabrakan
@@ -231,23 +355,43 @@ private fun androidx.compose.foundation.layout.BoxScope.MaterialModeOverlay(
                 )
             }
             Spacer(Modifier.weight(1f))
-            ARSideTools(
-                splitActive = state.isSplitCompareActive,
-                onToggleSplit = viewModel::toggleSplitCompare,
-                planeLocked = state.isPlaneLocked,
-                onTogglePlaneLock = viewModel::togglePlaneLock,
-                cameraHeightM = state.cameraHeightM,
-                onCycleCameraHeight = viewModel::cycleCameraHeight,
+            Column(
+                horizontalAlignment = Alignment.End,
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                if (arCore && mode == ARMode.CAT) {
+                    ManualWallButton(
+                        step = state.arSession.manualWallStep,
+                        onStart = viewModel::startManualWall,
+                        onRemove = viewModel::cancelManualWall,
+                    )
+                }
+                EngineSwitch(state, viewModel)
+                // Alat lama (before/after, kunci bidang, tinggi HP) bekerja pada overlay Canvas,
+                // jadi hanya tampil di mode klasik.
+                if (!arCore) {
+                    ARSideTools(
+                        splitActive = state.isSplitCompareActive,
+                        onToggleSplit = viewModel::toggleSplitCompare,
+                        planeLocked = state.isPlaneLocked,
+                        onTogglePlaneLock = viewModel::togglePlaneLock,
+                        cameraHeightM = state.cameraHeightM,
+                        onCycleCameraHeight = viewModel::cycleCameraHeight,
+                    )
+                }
+            }
+        }
+        // Penggaris seret di layar memakai overlay Canvas → hanya di mode klasik.
+        if (!arCore) {
+            ARRulerPill(
+                lengthM = state.measuredDistanceM,
+                widthM = state.measuredWidthM,
+                activeAxis = state.activeRulerAxis,
+                onToggleAxis = { viewModel.setActiveRulerAxis(if (state.activeRulerAxis == 1) 2 else 1) },
+                onReset = viewModel::resetRuler,
+                modifier = Modifier.padding(horizontal = 16.dp)
             )
         }
-        ARRulerPill(
-            lengthM = state.measuredDistanceM,
-            widthM = state.measuredWidthM,
-            activeAxis = state.activeRulerAxis,
-            onToggleAxis = { viewModel.setActiveRulerAxis(if (state.activeRulerAxis == 1) 2 else 1) },
-            onReset = viewModel::resetRuler,
-            modifier = Modifier.padding(horizontal = 16.dp)
-        )
         Spacer(Modifier.height(4.dp))
 
         val openEstimator = { selected?.let { onTransferToEstimator(it, widthM, lengthM) } ?: Unit }
@@ -289,17 +433,21 @@ private fun androidx.compose.foundation.layout.BoxScope.MaterialModeOverlay(
 
 /** Mode Perabotan: label produk, dimensi, busur kontrol, deretan perabot, aksi bawah. */
 @Composable
-private fun androidx.compose.foundation.layout.BoxScope.FurnitureModeOverlay(
+private fun BoxScope.FurnitureModeOverlay(
     state: ARPreviewState,
     viewModel: ARVisualizerViewModel,
+    arCore: Boolean,
     onToggleRooms: () -> Unit,
     onOpenFurniture: (FurnitureItem) -> Unit,
     onAddedToCart: () -> Unit,
+    onHeightChanged: (Int) -> Unit,
 ) {
     val item = state.selectedFurniture
     val placed = state.isFurniturePlacementActive && item != null
 
-    if (placed && item != null) {
+    // Label, dimensi "skala asli", dan busur kontrol menggerakkan perabot di overlay Canvas,
+    // jadi hanya tampil di mode klasik. Penempatan 3D di ARCore menyusul (Fase 3).
+    if (!arCore && placed) {
         Column(
             modifier = Modifier
                 .align(Alignment.TopStart)
@@ -325,14 +473,25 @@ private fun androidx.compose.foundation.layout.BoxScope.FurnitureModeOverlay(
         modifier = Modifier
             .align(Alignment.BottomCenter)
             .fillMaxWidth()
+            .onSizeChanged { onHeightChanged(it.height) }
             .navigationBarsPadding()
             .padding(bottom = 20.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        if (arCore || state.arSession.isArCoreReady) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.End
+            ) {
+                EngineSwitch(state, viewModel)
+            }
+        }
         FurnitureHint(
             when {
                 state.recommendedFurniture.isEmpty() -> "Memuat rekomendasi perabot…"
+                arCore && !state.arSession.floorFound -> "Arahkan kamera ke lantai; titik putih menandai lantai yang terdeteksi"
+                arCore -> "Lantai terdeteksi • penempatan perabot 3D menyusul"
                 placed -> "Ketuk lantai untuk menaruh • seret untuk memindah"
                 else -> "Pilih perabot di bawah untuk dicoba di ruanganmu"
             }

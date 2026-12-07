@@ -11,7 +11,13 @@ import com.tokobangunan.buildcraft.data.repository.FurnitureRepository
 import com.tokobangunan.buildcraft.domain.ar.ARMeasurementHelper
 import com.tokobangunan.buildcraft.domain.ar.ARRoomDetector
 import com.tokobangunan.buildcraft.domain.ar.IKEARecommendationEngine
+import com.tokobangunan.buildcraft.domain.ar.SurfaceSummary
 import com.tokobangunan.buildcraft.domain.model.ARPreviewState
+import com.tokobangunan.buildcraft.domain.model.ArEngine
+import com.tokobangunan.buildcraft.domain.model.ArFallbackReason
+import com.tokobangunan.buildcraft.domain.model.ArSessionState
+import com.tokobangunan.buildcraft.domain.model.ManualWallIssue
+import com.tokobangunan.buildcraft.domain.model.ManualWallStep
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -496,5 +502,87 @@ class ARVisualizerViewModel(
             )
         }
         refreshRecommendations()
+    }
+
+    // ── Sesi ARCore / ARSceneView ────────────────────────────────────────────
+    // Hanya data biasa yang disimpan di sini; Session, Anchor, dan Plane ARCore tetap di
+    // composable ARSceneView karena hanya valid selama sesinya hidup.
+
+    private fun updateArSession(transform: (ArSessionState) -> ArSessionState) {
+        _uiState.update { it.copy(arSession = transform(it.arSession)) }
+    }
+
+    /**
+     * Hasil ArCoreApk.checkAvailabilityAsync / requestInstall, atau status yang dilaporkan
+     * ARSceneView. [reason] = NONE berarti ARCore siap dipakai.
+     */
+    fun onArCoreAvailability(reason: ArFallbackReason) = updateArSession { session ->
+        when {
+            reason != ArFallbackReason.NONE ->
+                session.copy(engine = ArEngine.KLASIK, fallbackReason = reason, isArCoreReady = false)
+            // ARCore siap, tetapi pengguna sengaja memilih mode klasik: hormati pilihannya.
+            session.fallbackReason == ArFallbackReason.USER_CHOICE ->
+                session.copy(engine = ArEngine.KLASIK, isArCoreReady = true)
+            else ->
+                session.copy(engine = ArEngine.ARCORE, fallbackReason = ArFallbackReason.NONE, isArCoreReady = true)
+        }
+    }
+
+    /** Pengguna memilih mode klasik (CameraX + Canvas) walau ARCore tersedia. */
+    fun useClassicArMode() = updateArSession {
+        it.copy(engine = ArEngine.KLASIK, fallbackReason = ArFallbackReason.USER_CHOICE)
+    }
+
+    /** Kembali ke ARSceneView; diabaikan bila ARCore belum siap. */
+    fun useArCoreMode() = updateArSession {
+        if (it.isArCoreReady) it.copy(engine = ArEngine.ARCORE, fallbackReason = ArFallbackReason.NONE) else it
+    }
+
+    /** Sesi ARSceneView baru dimulai / selesai: data plane & dinding manual sesi lama tidak berlaku. */
+    fun resetArSessionData() = updateArSession {
+        it.copy(
+            isDepthSupported = null,
+            isTracking = false,
+            surfaces = SurfaceSummary(),
+            wallFound = false,
+            floorFound = false,
+            wallScanStalled = false,
+            manualWallStep = ManualWallStep.OFF,
+            manualWallWidthM = null,
+            manualWallIssue = null,
+        )
+    }
+
+    fun onArDepthSupport(supported: Boolean) = updateArSession { it.copy(isDepthSupported = supported) }
+
+    /** Ringkasan plane dari onSessionUpdated (sudah dibatasi beberapa kali per detik). */
+    fun onArFrameSummary(isTracking: Boolean, surfaces: SurfaceSummary) = updateArSession {
+        it.copy(
+            isTracking = isTracking,
+            surfaces = surfaces,
+            wallFound = it.wallFound || surfaces.hasWall,
+            floorFound = it.floorFound || surfaces.hasFloor,
+        )
+    }
+
+    /** Coaching SceneView menandai pencarian dinding berlarut; diabaikan bila dinding sudah ketemu. */
+    fun onWallScanStalled() = updateArSession { if (it.wallFound) it else it.copy(wallScanStalled = true) }
+
+    fun startManualWall() = updateArSession {
+        it.copy(manualWallStep = ManualWallStep.PICK_FIRST, manualWallWidthM = null, manualWallIssue = null)
+    }
+
+    fun onManualWallFirstPoint() = updateArSession {
+        it.copy(manualWallStep = ManualWallStep.PICK_SECOND, manualWallIssue = null)
+    }
+
+    fun onManualWallCreated(widthM: Float) = updateArSession {
+        it.copy(manualWallStep = ManualWallStep.DONE, manualWallWidthM = widthM, manualWallIssue = null)
+    }
+
+    fun onManualWallIssue(issue: ManualWallIssue) = updateArSession { it.copy(manualWallIssue = issue) }
+
+    fun cancelManualWall() = updateArSession {
+        it.copy(manualWallStep = ManualWallStep.OFF, manualWallWidthM = null, manualWallIssue = null)
     }
 }

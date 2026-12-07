@@ -107,7 +107,7 @@ internal fun ARTopBar(
     }
 }
 
-private fun ARMode.icon(): ImageVector = when (this) {
+internal fun ARMode.icon(): ImageVector = when (this) {
     ARMode.CAT -> AppIcons.Paint
     ARMode.KERAMIK -> AppIcons.Tiles
     ARMode.PERABOTAN -> AppIcons.Sofa

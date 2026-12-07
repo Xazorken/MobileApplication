@@ -61,5 +61,8 @@ data class ARPreviewState(
     val measuredDistanceM: Double? = null,
     val rulerWidthPointA: Pair<Float, Float>? = null,
     val rulerWidthPointB: Pair<Float, Float>? = null,
-    val measuredWidthM: Double? = null
+    val measuredWidthM: Double? = null,
+
+    // Sesi ARCore / ARSceneView: mesin aktif, plane terdeteksi, Depth API, dinding manual
+    val arSession: ArSessionState = ArSessionState()
 )

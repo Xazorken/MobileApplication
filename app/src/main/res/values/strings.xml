@@ -1,4 +1,83 @@
 <resources>
     <string name="app_name">BuildCraft AR</string>
     <string name="tagline">Toko Bangunan &amp; Smart Visualizer</string>
+
+    <!--
+        Terjemahan Indonesia untuk teks bawaan SceneView 4.79.0 (io.github.sceneview:arsceneview).
+        Library hanya membawa bahasa Inggris; nama yang sama di aplikasi menimpa versi library.
+        Nama string harus sama persis dengan library — cek ulang saat versi SceneView dinaikkan.
+    -->
+
+    <!-- Ketersediaan ARCore (kartu ARCoreAvailabilityOverlay) -->
+    <string name="sceneview_arcore_check_failed_title">Dukungan AR belum bisa dicek</string>
+    <string name="sceneview_arcore_check_failed_body">Pengecekan Google Play Services for AR gagal. Periksa koneksi internet, lalu coba lagi.</string>
+    <string name="sceneview_arcore_install">Pasang</string>
+    <string name="sceneview_arcore_needs_update_title">Perbarui Google Play Services for AR</string>
+    <string name="sceneview_arcore_needs_update_body">Versi Google Play Services for AR di perangkat ini terlalu lama untuk mode AR.</string>
+    <string name="sceneview_arcore_not_installed_title">Mode AR memerlukan Google Play Services for AR</string>
+    <string name="sceneview_arcore_not_installed_body">Pasang Google Play Services for AR (gratis di Play Store) untuk memakai mode AR.</string>
+    <string name="sceneview_arcore_retry">Coba lagi</string>
+    <string name="sceneview_arcore_session_failed_title">AR gagal dimulai</string>
+    <string name="sceneview_arcore_session_failed_body">Kamera sedang dipakai atau AR gagal dimulai. Tutup aplikasi kamera lain, lalu coba lagi.</string>
+    <string name="sceneview_arcore_unsupported_title">AR tidak tersedia di perangkat ini</string>
+    <string name="sceneview_arcore_unsupported_body">Perangkat ini tidak mendukung ARCore, jadi mode AR tidak bisa dimulai. Fitur lain di aplikasi tetap bisa dipakai.</string>
+    <string name="sceneview_arcore_update">Perbarui</string>
+
+    <!-- Izin & ketersediaan kamera -->
+    <string name="sceneview_camera_in_use_title">Kamera sedang dipakai</string>
+    <string name="sceneview_camera_in_use_body">Tampilan AR lain sedang memakai kamera. Tampilan ini akan berlanjut otomatis saat kamera tersedia.</string>
+    <string name="sceneview_camera_permission_title">Akses kamera diperlukan</string>
+    <string name="sceneview_camera_permission_body">AR memakai kamera untuk melihat ruangan di sekitarmu. Tidak ada yang direkam atau diunggah.</string>
+    <string name="sceneview_camera_permission_body_fallback">Izinkan akses kamera untuk memulai AR. Jika dialog izin tidak muncul, kamu juga bisa mengizinkannya di Pengaturan.</string>
+    <string name="sceneview_camera_permission_body_settings">Akses kamera untuk aplikasi ini dimatikan. Aktifkan di Pengaturan untuk memulai AR.</string>
+    <string name="sceneview_camera_permission_grant">Izinkan akses kamera</string>
+    <string name="sceneview_camera_permission_required">Izin kamera diperlukan</string>
+    <string name="sceneview_camera_permission_settings">Buka Pengaturan</string>
+    <string name="sceneview_camera_unavailable_message">Aplikasi lain sedang memakai kamera.\nKetuk aplikasi ini atau tutup aplikasi lainnya.</string>
+
+    <!-- Coaching overlay (ARCoachingOverlay) -->
+    <string name="sceneview_coaching_initializing">Menyiapkan AR</string>
+    <string name="sceneview_coaching_initializing_detail">Angkat ponsel dan lihat ke sekeliling</string>
+    <string name="sceneview_coaching_scan_surface">Gerakkan ponsel perlahan…</string>
+    <string name="sceneview_coaching_scan_surface_detail">Arahkan kamera ke lantai</string>
+    <string name="sceneview_coaching_scan_wall">Arahkan ke dinding</string>
+    <string name="sceneview_coaching_scan_wall_detail">Berdiri 1–2 m dari dinding, lalu geser ponsel perlahan ke samping</string>
+    <string name="sceneview_coaching_scan_lingering_detail">Coba tempat yang lebih terang dan bertekstur</string>
+    <string name="sceneview_coaching_found_surface">Lantai terdeteksi</string>
+    <string name="sceneview_coaching_found_wall">Dinding terdeteksi</string>
+    <string name="sceneview_coaching_limited">Terus lihat ke sekeliling</string>
+    <string name="sceneview_coaching_limited_detail">Gerakkan perlahan di tempat yang terang</string>
+    <string name="sceneview_coaching_relocalizing">Arahkan kembali ke objek</string>
+    <string name="sceneview_coaching_relocalizing_detail">Lihat ke tempat objek ditaruh</string>
+    <string name="sceneview_coaching_hint_bad_state">AR bermasalah</string>
+    <string name="sceneview_coaching_hint_bad_state_action">Buka ulang layar AR</string>
+    <string name="sceneview_coaching_hint_bad_state_detail">AR berhenti bekerja</string>
+    <string name="sceneview_coaching_hint_camera_unavailable">Kamera sibuk</string>
+    <string name="sceneview_coaching_hint_camera_unavailable_action">Tutup aplikasi kamera lain</string>
+    <string name="sceneview_coaching_hint_camera_unavailable_detail">Aplikasi lain sedang memakai kamera</string>
+    <string name="sceneview_coaching_hint_low_detail">Kurang detail</string>
+    <string name="sceneview_coaching_hint_low_detail_action">Arahkan ke benda yang lebih bertekstur</string>
+    <string name="sceneview_coaching_hint_too_dark">Terlalu gelap</string>
+    <string name="sceneview_coaching_hint_too_dark_action">Pindah ke tempat yang lebih terang</string>
+    <string name="sceneview_coaching_hint_too_fast">Terlalu cepat</string>
+    <string name="sceneview_coaching_hint_too_fast_action">Gerakkan ponsel lebih perlahan</string>
+
+    <!-- Pesan gangguan pelacakan -->
+    <string name="sceneview_bad_state_message">Pelacakan terhenti karena kesalahan internal.\nCoba buka ulang layar AR.</string>
+    <string name="sceneview_excessive_motion_message">Gerakan terlalu cepat.\nPelan-pelan saja.</string>
+    <string name="sceneview_insufficient_features_message">Belum menemukan apa pun.\nArahkan ke permukaan yang lebih bertekstur atau berwarna.</string>
+    <string name="sceneview_insufficient_light_message">Terlalu gelap.\nCoba pindah ke tempat yang terang.</string>
+    <string name="sceneview_insufficient_light_android_s_message">Terlalu gelap. Coba pindah ke tempat yang terang.\nPastikan juga akses kamera tidak diblokir di pengaturan sistem.</string>
+    <string name="sceneview_unknown_tracking_failure">Alasan gangguan pelacakan tidak diketahui: %1$s</string>
+
+    <!-- Panduan mencari permukaan (PlaneDiscoveryGuide) -->
+    <string name="sceneview_plane_discovery_hint">Gerakkan ponsel untuk menemukan permukaan</string>
+    <string name="sceneview_plane_discovery_help">Butuh bantuan?</string>
+    <string name="sceneview_plane_discovery_tips_title">Permukaan tidak ditemukan?</string>
+    <string name="sceneview_plane_discovery_tip_lighting">Nyalakan lebih banyak lampu atau pindah ke tempat yang lebih terang</string>
+    <string name="sceneview_plane_discovery_tip_move_slowly">Gerakkan ponsel perlahan dengan gerakan melingkar</string>
+    <string name="sceneview_plane_discovery_tip_texture">Arahkan ke permukaan yang bertekstur atau berwarna; permukaan polos sulit dideteksi</string>
+    <string name="sceneview_plane_discovery_got_it">Mengerti</string>
+    <string name="sceneview_plane_discovery_hand_animation">Tangan menggerakkan ponsel ke kiri dan kanan</string>
+    <string name="sceneview_tap_on_surface">Ketuk permukaan untuk menaruh objek.</string>
 </resources>
