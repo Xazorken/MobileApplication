@@ -10,6 +10,7 @@ import com.tokobangunan.buildcraft.data.repository.CartRepository
 import com.tokobangunan.buildcraft.data.repository.FurnitureRepository
 import com.tokobangunan.buildcraft.domain.ar.ARMeasurementHelper
 import com.tokobangunan.buildcraft.domain.ar.ARRoomDetector
+import com.tokobangunan.buildcraft.domain.ar.FurniturePlacementMath
 import com.tokobangunan.buildcraft.domain.ar.IKEARecommendationEngine
 import com.tokobangunan.buildcraft.domain.ar.SurfaceSummary
 import com.tokobangunan.buildcraft.domain.model.ARPreviewState
@@ -18,12 +19,22 @@ import com.tokobangunan.buildcraft.domain.model.ArFallbackReason
 import com.tokobangunan.buildcraft.domain.model.ArSessionState
 import com.tokobangunan.buildcraft.domain.model.ManualWallIssue
 import com.tokobangunan.buildcraft.domain.model.ManualWallStep
+import com.tokobangunan.buildcraft.domain.model.PlacedFurniture
+import com.tokobangunan.buildcraft.domain.model.PlacementWarning
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+
+/** Ukuran ruangan default bila penggaris & lantai AR belum ada (sama dengan versi awal: 4 × 3 m). */
+private const val DEFAULT_ROOM_WIDTH_M = 4.0
+private const val DEFAULT_ROOM_LENGTH_M = 3.0
+/** Lantai AR lebih kecil dari ini belum mewakili ruangan (baru sepetak yang terpindai). */
+private const val MIN_AR_FLOOR_AREA_M2 = 1f
+/** Rekomendasi dihitung ulang setiap luas lantai AR bertambah/berkurang sebesar ini. */
+private const val FLOOR_AREA_REFRESH_M2 = 0.5f
 
 class ARVisualizerViewModel(
     private val furnitureRepository: FurnitureRepository,
@@ -188,11 +199,11 @@ class ARVisualizerViewModel(
         _uiState.update { it.copy(opacity = alpha) }
     }
 
-    // ==================== ALUR DETEKSI RUANGAN & REKOMENDASI IKEA ====================
+    // ==================== ALUR DETEKSI RUANGAN & REKOMENDASI PERABOTAN ====================
 
     /**
      * Memperbarui deteksi ruangan (otomatis via analisis kamera atau pilihan pengguna)
-     * lalu memicu engine rekomendasi perabotan dataset IKEA.
+     * lalu memicu engine rekomendasi perabotan produk nyata.
      */
     fun setDetectedRoom(room: RoomType) {
         val detection = ARRoomDetector.detectRoomContext(manualOverride = room)
@@ -222,39 +233,66 @@ class ARVisualizerViewModel(
         setDetectedRoom(nextRoom)
     }
 
+    /** Luas lantai AR terakhir yang dipakai rekomendasi; rekomendasi dihitung ulang bila berubah jauh. */
+    private var recommendationFloorAreaM2 = 0f
+
     fun refreshRecommendations() {
         viewModelScope.launch {
             val allFurniture = furnitureRepository.getAllFurniture().first()
             val state = _uiState.value
+            val (roomWidth, roomLength) = recommendationRoomSize(state)
+            recommendationFloorAreaM2 = state.arSession.surfaces.largestFloorAreaM2
 
-            val roomWidth = state.measuredDistanceM ?: 4.0
-            val roomLength = 3.0
-
-            val recommended = IKEARecommendationEngine.recommendFurniture(
+            // Warna dinding & lantai aktif = cat dan keramik terakhir yang dipilih di layar AR.
+            fun score(includeOtherRooms: Boolean) = IKEARecommendationEngine.recommendFurniture(
                 detectedRoom = state.detectedRoom,
-                activePaintHex = if (state.surfaceType == SurfaceType.DINDING) state.colorHex else "#F8F9FA",
-                activeTileHex = if (state.surfaceType == SurfaceType.LANTAI) state.colorHex else "#F4F1EA",
+                activePaintHex = state.wallColorHex,
+                activeTileHex = state.floorColorHex,
                 roomWidthM = roomWidth,
                 roomLengthM = roomLength,
-                allFurniture = allFurniture
+                allFurniture = allFurniture,
+                includeOtherRooms = includeOtherRooms
             )
+            val recommended = score(includeOtherRooms = false)
+            val catalog = score(includeOtherRooms = true)
 
             _uiState.update {
                 it.copy(
                     recommendedFurniture = recommended,
+                    furnitureCatalog = catalog,
                     selectedFurniture = if (it.selectedFurniture == null && recommended.isNotEmpty()) recommended.first() else it.selectedFurniture
                 )
             }
         }
     }
 
-    // ==================== PENEMPATAN VIRTUAL FURNITURE 3D DI AR ====================
+    /**
+     * Ukuran ruangan untuk skor proporsi: penggaris (bila dipakai) → bentang lantai terbesar yang
+     * terdeteksi ARCore (bila ≥ 1 m²) → default 4 × 3 m.
+     */
+    private fun recommendationRoomSize(state: ARPreviewState): Pair<Double, Double> {
+        state.measuredDistanceM?.takeIf { it > 0 }?.let { length ->
+            return length to (state.measuredWidthM?.takeIf { it > 0 } ?: DEFAULT_ROOM_LENGTH_M)
+        }
+        val floor = state.arSession.surfaces
+        if (floor.largestFloorAreaM2 >= MIN_AR_FLOOR_AREA_M2) {
+            return floor.largestFloorExtentXM.toDouble() to floor.largestFloorExtentZM.toDouble()
+        }
+        return DEFAULT_ROOM_WIDTH_M to DEFAULT_ROOM_LENGTH_M
+    }
 
+    /**
+     * Pilih perabot untuk dicoba di AR (Beranda, Detail Produk, deretan mode klasik). Mode klasik
+     * langsung menampilkannya; mode ARCore menaruhnya pada ketukan berikutnya di lantai.
+     */
     fun selectFurnitureForARPlacement(furniture: FurnitureItem) {
         _uiState.update {
             it.copy(
                 selectedFurniture = furniture,
-                isFurniturePlacementActive = true
+                isFurniturePlacementActive = true,
+                armedFurniture = furniture,
+                selectedPlacementId = null,
+                furniturePlacementIssue = null
             )
         }
     }
@@ -278,22 +316,118 @@ class ARVisualizerViewModel(
         _uiState.update { it.copy(isFurniturePlacementActive = false) }
     }
 
-    fun addFurnitureToCart(furniture: FurnitureItem) {
+    // ==================== PENEMPATAN PERABOT 3D (ARCore, Fase 3) ====================
+
+    private var nextPlacementId = 1L
+
+    /** Pilih perabot dari pemilih: ketukan berikutnya di lantai/dinding menaruhnya. */
+    fun armFurniture(item: FurnitureItem) {
+        _uiState.update {
+            it.copy(armedFurniture = item, selectedFurniture = item, selectedPlacementId = null, furniturePlacementIssue = null)
+        }
+    }
+
+    fun disarmFurniture() {
+        _uiState.update { it.copy(armedFurniture = null) }
+    }
+
+    fun onPlacementIssue(message: String?) {
+        if (_uiState.value.furniturePlacementIssue != message) _uiState.update { it.copy(furniturePlacementIssue = message) }
+    }
+
+    /** Menambah perabot yang sedang dipilih ke ruangan; anchor-nya dibuat lapisan AR. */
+    fun placeArmedFurniture(): PlacedFurniture? {
+        val item = _uiState.value.armedFurniture ?: return null
+        val placed = PlacedFurniture(instanceId = nextPlacementId++, item = item)
+        _uiState.update {
+            it.copy(
+                placedFurniture = it.placedFurniture + placed,
+                selectedPlacementId = placed.instanceId,
+                armedFurniture = null,
+            )
+        }
+        return placed
+    }
+
+    fun selectPlacement(instanceId: Long?) {
+        _uiState.update { state ->
+            val placed = state.placedFurniture.firstOrNull { it.instanceId == instanceId }
+            state.copy(
+                selectedPlacementId = placed?.instanceId,
+                selectedFurniture = placed?.item ?: state.selectedFurniture,
+                armedFurniture = if (placed != null) null else state.armedFurniture,
+            )
+        }
+    }
+
+    fun rotatePlacement(instanceId: Long, deltaDegrees: Float) = updatePlacement(instanceId) {
+        it.copy(rotationDeg = FurniturePlacementMath.normalizeDeg(it.rotationDeg + deltaDegrees))
+    }
+
+    /** Salinan produk yang sama di samping aslinya; mengembalikan id salinan. */
+    fun duplicatePlacement(instanceId: Long): Long? {
+        val source = _uiState.value.placedFurniture.firstOrNull { it.instanceId == instanceId } ?: return null
+        val copy = source.copy(instanceId = nextPlacementId++, duplicateOf = source.instanceId, warning = null)
+        _uiState.update { it.copy(placedFurniture = it.placedFurniture + copy, selectedPlacementId = copy.instanceId) }
+        return copy.instanceId
+    }
+
+    /** Lapisan AR sudah membuat anchor salinan (atau gagal: salinan dihapus). */
+    fun onDuplicateResolved(instanceId: Long, anchored: Boolean) {
+        if (anchored) updatePlacement(instanceId) { it.copy(duplicateOf = null) } else removePlacement(instanceId)
+    }
+
+    fun removePlacement(instanceId: Long) {
+        _uiState.update { state ->
+            state.copy(
+                placedFurniture = state.placedFurniture.filterNot { it.instanceId == instanceId },
+                selectedPlacementId = state.selectedPlacementId.takeUnless { it == instanceId },
+            )
+        }
+    }
+
+    fun clearPlacements() {
+        _uiState.update { it.copy(placedFurniture = emptyList(), selectedPlacementId = null) }
+    }
+
+    /** Peringatan posisi dari lapisan AR (±4×/detik); state hanya diperbarui bila ada yang berubah. */
+    fun onPlacementWarnings(warnings: Map<Long, PlacementWarning?>) {
+        val current = _uiState.value.placedFurniture
+        if (current.none { p -> p.instanceId in warnings && warnings[p.instanceId] != p.warning }) return
+        _uiState.update { state ->
+            state.copy(placedFurniture = state.placedFurniture.map { p ->
+                if (p.instanceId in warnings) p.copy(warning = warnings[p.instanceId]) else p
+            })
+        }
+    }
+
+    private fun updatePlacement(instanceId: Long, transform: (PlacedFurniture) -> PlacedFurniture) {
+        _uiState.update { state ->
+            state.copy(placedFurniture = state.placedFurniture.map { if (it.instanceId == instanceId) transform(it) else it })
+        }
+    }
+
+    /**
+     * Masukkan perabot ke keranjang. Mengembalikan false (tanpa menambah apa pun) bila harga
+     * belum diverifikasi, agar keranjang tidak pernah berisi harga karangan.
+     */
+    fun addFurnitureToCart(furniture: FurnitureItem): Boolean {
+        val verifiedPrice = furniture.price?.takeIf { furniture.hasVerifiedPrice } ?: return false
         viewModelScope.launch {
             // Konversi FurnitureItem ke Product sementara untuk dimasukkan ke Cart
             val productAdapter = Product(
                 id = furniture.id,
-                name = "${furniture.name} - ${furniture.type}",
-                brand = "IKEA (${furniture.articleNumber})",
+                name = "${furniture.name} - ${furniture.category.displayName}",
+                brand = "${furniture.brand} (${furniture.sku})",
                 category = com.tokobangunan.buildcraft.data.model.Category.KERAMIK_LANTAI,
                 surfaceType = SurfaceType.LANTAI,
-                price = furniture.price,
+                price = verifiedPrice,
                 unitLabel = "Unit",
                 coveragePerUnit = 1.0,
                 colorHex = furniture.colorHex,
                 texturePattern = furniture.material,
                 stock = 25,
-                barcode = furniture.articleNumber,
+                barcode = furniture.sku,
                 description = "${furniture.description} (${furniture.measurementsRaw})",
                 finishType = furniture.color,
                 suitableRooms = listOf(furniture.roomCategory)
@@ -301,9 +435,10 @@ class ARVisualizerViewModel(
             cartRepository.addToCart(
                 product = productAdapter,
                 quantity = 1,
-                notes = "Rekomendasi AR IKEA untuk ${furniture.roomCategory.displayName} (Kecocokan ${furniture.matchScore}%)"
+                notes = "Rekomendasi AR untuk ${furniture.roomCategory.displayName} (Kecocokan ${furniture.matchScore}%)"
             )
         }
+        return true
     }
 
     // ==================== AR VIRTUAL RULER 2-SISI & GESTURE PRESISI ====================
@@ -557,13 +692,20 @@ class ARVisualizerViewModel(
     fun onArDepthSupport(supported: Boolean) = updateArSession { it.copy(isDepthSupported = supported) }
 
     /** Ringkasan plane dari onSessionUpdated (sudah dibatasi beberapa kali per detik). */
-    fun onArFrameSummary(isTracking: Boolean, surfaces: SurfaceSummary) = updateArSession {
-        it.copy(
-            isTracking = isTracking,
-            surfaces = surfaces,
-            wallFound = it.wallFound || surfaces.hasWall,
-            floorFound = it.floorFound || surfaces.hasFloor,
-        )
+    fun onArFrameSummary(isTracking: Boolean, surfaces: SurfaceSummary) {
+        updateArSession {
+            it.copy(
+                isTracking = isTracking,
+                surfaces = surfaces,
+                wallFound = it.wallFound || surfaces.hasWall,
+                floorFound = it.floorFound || surfaces.hasFloor,
+            )
+        }
+        // Luas lantai AR ikut menentukan skor proporsi; hitung ulang hanya bila berubah berarti.
+        if (kotlin.math.abs(surfaces.largestFloorAreaM2 - recommendationFloorAreaM2) >= FLOOR_AREA_REFRESH_M2) {
+            recommendationFloorAreaM2 = surfaces.largestFloorAreaM2
+            refreshRecommendations()
+        }
     }
 
     /** Coaching SceneView menandai pencarian dinding berlarut; diabaikan bila dinding sudah ketemu. */

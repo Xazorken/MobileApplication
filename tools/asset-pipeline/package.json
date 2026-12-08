@@ -1,0 +1,18 @@
+{
+  "name": "buildcraft-asset-pipeline",
+  "private": true,
+  "type": "module",
+  "description": "Optimasi model .glb produk nyata untuk BuildCraft AR (Fase 2)",
+  "scripts": {
+    "optimize": "node optimize.mjs . ../../app/src/main/assets/models",
+    "validate": "node validate.mjs ../../app/src/main/assets/models"
+  },
+  "dependencies": {
+    "@gltf-transform/core": "4.5.1",
+    "@gltf-transform/extensions": "4.5.1",
+    "@gltf-transform/functions": "4.5.1",
+    "gltf-validator": "2.0.0-dev.3.10",
+    "meshoptimizer": "1.2.0",
+    "sharp": "0.35.6"
+  }
+}

@@ -61,7 +61,7 @@ import com.tokobangunan.buildcraft.presentation.components.FurnitureImage
 import com.tokobangunan.buildcraft.presentation.components.IconButtonStyle
 import com.tokobangunan.buildcraft.presentation.components.ProductCard
 import com.tokobangunan.buildcraft.presentation.components.displayName
-import com.tokobangunan.buildcraft.presentation.components.formatRupiahShort
+import com.tokobangunan.buildcraft.presentation.components.priceLabel
 import com.tokobangunan.buildcraft.presentation.components.typeLabel
 import com.tokobangunan.buildcraft.presentation.theme.AppText
 import com.tokobangunan.buildcraft.presentation.theme.Canvas
@@ -84,7 +84,7 @@ private val BottomNavClearance = 104.dp
 /**
  * Beranda — Figma "01 · Beranda" (4:70).
  *
- * @param favorites rekomendasi perabotan IKEA dari ARVisualizerViewModel (data nyata).
+ * @param favorites rekomendasi perabotan produk nyata dari ARVisualizerViewModel.
  */
 @Composable
 fun HomeScreen(
@@ -187,7 +187,7 @@ fun HomeScreen(
             ProductCard(
                 name = item.displayName(),
                 category = item.typeLabel(),
-                price = formatRupiahShort(item.price, withPrefix = false),
+                price = item.priceLabel(short = true),
                 onClick = { onOpenFurniture(item) },
                 isFavorite = isFav,
                 onFavoriteClick = { if (isFav) favoriteIds.remove(item.id) else favoriteIds.add(item.id) },

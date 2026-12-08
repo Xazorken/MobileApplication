@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.TypeConverters
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.tokobangunan.buildcraft.data.local.dao.CartDao
 import com.tokobangunan.buildcraft.data.local.dao.FurnitureDao
@@ -27,9 +28,10 @@ import kotlinx.coroutines.launch
         OrderEntity::class,
         FurnitureEntity::class
     ],
-    version = 2,
-    exportSchema = false
+    version = 3,
+    exportSchema = true
 )
+@TypeConverters(Converters::class)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun productDao(): ProductDao
     abstract fun projectDao(): ProjectDao
@@ -48,7 +50,12 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "buildcraft_toko_bangunan.db"
                 ).addCallback(DatabaseSeedCallback(scope))
-                 .fallbackToDestructiveMigration()
+                 // 2 → 3 memakai migrasi nyata (data keranjang, proyek & pesanan tetap utuh).
+                 .addMigrations(*Migrations.ALL)
+                 // Versi 1 (pra-rilis) tidak punya migrasi: aman dibuat ulang dari seed.
+                 .fallbackToDestructiveMigrationFrom(true, 1)
+                 // APK lama di atas database baru (mis. saat uji debug) dibuat ulang, bukan crash.
+                 .fallbackToDestructiveMigrationOnDowngrade(true)
                  .build()
                 INSTANCE = instance
                 instance

@@ -1,9 +1,11 @@
 package com.tokobangunan.buildcraft.data.local.entity
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 import com.tokobangunan.buildcraft.data.model.Category
 import com.tokobangunan.buildcraft.data.model.Product
+import com.tokobangunan.buildcraft.data.model.PurchaseLink
 import com.tokobangunan.buildcraft.data.model.RoomType
 import com.tokobangunan.buildcraft.data.model.SurfaceType
 
@@ -26,7 +28,14 @@ data class ProductEntity(
     val barcode: String,
     val description: String,
     val finishType: String,
-    val suitableRoomsRaw: String            // Comma-separated RoomType names
+    val suitableRoomsRaw: String,           // Comma-separated RoomType names
+    // Ditambahkan di skema versi 3 (MIGRATION_2_3)
+    val textureAsset: String? = null,
+    val sku: String? = null,
+    val productUrl: String? = null,
+    val assetSource: String? = null,
+    val assetLicense: String? = null,
+    @ColumnInfo(defaultValue = "[]") val purchaseLinks: List<PurchaseLink> = emptyList()
 ) {
     fun toDomainModel(): Product = Product(
         id = id,
@@ -48,7 +57,13 @@ data class ProductEntity(
         finishType = finishType,
         suitableRooms = suitableRoomsRaw.split(",").mapNotNull { raw ->
             try { RoomType.valueOf(raw.trim()) } catch (_: Exception) { null }
-        }
+        },
+        textureAsset = textureAsset,
+        sku = sku,
+        productUrl = productUrl,
+        assetSource = assetSource,
+        assetLicense = assetLicense,
+        purchaseLinks = purchaseLinks
     )
 
     companion object {
@@ -70,7 +85,13 @@ data class ProductEntity(
             barcode = p.barcode,
             description = p.description,
             finishType = p.finishType,
-            suitableRoomsRaw = p.suitableRooms.joinToString(",") { it.name }
+            suitableRoomsRaw = p.suitableRooms.joinToString(",") { it.name },
+            textureAsset = p.textureAsset,
+            sku = p.sku,
+            productUrl = p.productUrl,
+            assetSource = p.assetSource,
+            assetLicense = p.assetLicense,
+            purchaseLinks = p.purchaseLinks
         )
     }
 }

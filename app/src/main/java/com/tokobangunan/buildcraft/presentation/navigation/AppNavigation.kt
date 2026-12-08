@@ -28,6 +28,7 @@ import androidx.navigation.navArgument
 import com.tokobangunan.buildcraft.data.model.Category
 import com.tokobangunan.buildcraft.data.model.Product
 import com.tokobangunan.buildcraft.presentation.account.AccountScreen
+import com.tokobangunan.buildcraft.presentation.account.LicensesScreen
 import com.tokobangunan.buildcraft.presentation.ar_preview.ARMode
 import com.tokobangunan.buildcraft.presentation.ar_preview.ARVisualizerScreen
 import com.tokobangunan.buildcraft.presentation.ar_preview.ARVisualizerViewModel
@@ -175,7 +176,7 @@ fun AppNavigation(
                 )
             }
 
-            // Detail Produk — Figma 02 · Detail Produk (perabotan IKEA)
+            // Detail Produk — Figma 02 · Detail Produk (perabotan produk nyata)
             composable(
                 route = Screen.FurnitureDetail.route,
                 arguments = listOf(navArgument("furnitureId") { type = NavType.StringType })
@@ -262,7 +263,9 @@ fun AppNavigation(
                     },
                     onFindInStore = { navController.navigate(Screen.Stores.createRoute(StoreFilter.BAHAN.name)) },
                     onStartDesign = { openAR(ARMode.CAT) },
-                    onBack = { navController.popBackStack() }
+                    onBack = { navController.popBackStack() },
+                    placedFurniture = arState.placedFurniture,
+                    onOpenArFurniture = { openAR(ARMode.PERABOTAN) }
                 )
             }
 
@@ -274,10 +277,16 @@ fun AppNavigation(
                     onNavigateToProjects = { navController.navigate(Screen.Projects.route) },
                     onNavigateToEstimator = { navController.navigate(Screen.Estimator.route) },
                     onNavigateToScanner = { navController.navigate(Screen.Scanner.route) },
+                    onNavigateToLicenses = { navController.navigate(Screen.Licenses.route) },
                     onBack = {
                         navController.popBackStack(Screen.Home.route, inclusive = false)
                     }
                 )
+            }
+
+            // Akun › Tentang & Lisensi (atribusi aset 3D & foto produk)
+            composable(Screen.Licenses.route) {
+                LicensesScreen(onBack = { navController.popBackStack() })
             }
 
             // Utilitas Tambahan: Estimator
@@ -345,6 +354,8 @@ fun AppNavigation(
                 val filter = entry.arguments?.getString("filter")
                     ?.let { name -> StoreFilter.entries.firstOrNull { it.name == name } } ?: StoreFilter.SEMUA
                 val designItems = buildList {
+                    // Perabot yang ditaruh di AR lebih dulu, lalu perabot terpilih terakhir.
+                    arState.placedFurniture.forEach { add(DesignItem(it.item.displayName(), it.item.colorHex)) }
                     arState.selectedFurniture?.let { add(DesignItem(it.displayName(), it.colorHex)) }
                     projects.distinctBy { it.productId }.forEach { add(DesignItem(it.productCategory, it.colorHex)) }
                 }.distinctBy { it.label }

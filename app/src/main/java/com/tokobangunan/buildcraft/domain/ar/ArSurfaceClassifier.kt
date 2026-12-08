@@ -17,7 +17,10 @@ data class PlaneSample(
     val surface: SurfaceType,
     val extentXM: Float,
     val extentZM: Float,
-)
+) {
+    /** Luas persegi pembatas plane; ARCore tidak memberi luas poligon, jadi ini batas atasnya. */
+    val areaM2: Float get() = extentXM * extentZM
+}
 
 /** Ringkasan permukaan yang sedang dilacak ARCore dalam satu sesi AR. */
 data class SurfaceSummary(
@@ -25,6 +28,10 @@ data class SurfaceSummary(
     val floorCount: Int = 0,
     /** Permukaan di tengah layar (hit test dari titik tengah), sudah distabilkan. */
     val inView: SurfaceType? = null,
+    /** Bentang plane lantai terbesar (m², `extentX × extentZ`); 0 bila belum ada lantai. */
+    val largestFloorAreaM2: Float = 0f,
+    val largestFloorExtentXM: Float = 0f,
+    val largestFloorExtentZM: Float = 0f,
 ) {
     val hasWall: Boolean get() = wallCount > 0
     val hasFloor: Boolean get() = floorCount > 0
@@ -60,14 +67,25 @@ object ArSurfaceClassifier {
     fun summarize(samples: List<PlaneSample>, inView: SurfaceType? = null): SurfaceSummary {
         var walls = 0
         var floors = 0
+        var largestFloor: PlaneSample? = null
         for (sample in samples) {
             if (!isLargeEnough(sample)) continue
             when (sample.surface) {
                 SurfaceType.DINDING -> walls++
-                SurfaceType.LANTAI -> floors++
+                SurfaceType.LANTAI -> {
+                    floors++
+                    if (largestFloor == null || sample.areaM2 > largestFloor.areaM2) largestFloor = sample
+                }
             }
         }
-        return SurfaceSummary(wallCount = walls, floorCount = floors, inView = inView)
+        return SurfaceSummary(
+            wallCount = walls,
+            floorCount = floors,
+            inView = inView,
+            largestFloorAreaM2 = largestFloor?.areaM2 ?: 0f,
+            largestFloorExtentXM = largestFloor?.extentXM ?: 0f,
+            largestFloorExtentZM = largestFloor?.extentZM ?: 0f,
+        )
     }
 }
 

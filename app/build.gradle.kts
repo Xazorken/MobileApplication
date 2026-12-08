@@ -64,6 +64,11 @@ kotlin {
     }
 }
 
+ksp {
+    // Ekspor skema Room (app/schemas) agar SQL migrasi bisa diuji terhadap skema hasil Room.
+    arg("room.schemaLocation", "$projectDir/schemas")
+}
+
 dependencies {
     // AndroidX & Lifecycle
     implementation("androidx.core:core-ktx:1.19.1")

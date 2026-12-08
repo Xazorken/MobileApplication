@@ -13,6 +13,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.nativeCanvas
+import com.tokobangunan.buildcraft.data.model.FurnitureCategory
 import com.tokobangunan.buildcraft.data.model.FurnitureItem
 import com.tokobangunan.buildcraft.data.model.SurfaceType
 import com.tokobangunan.buildcraft.domain.model.ARPreviewState
@@ -25,7 +26,7 @@ import kotlin.math.sin
  * - Secara real-time memisahkan bidang Tembok (atas garis horizon/baseboard) dan Lantai Keramik (bawah).
  * - Mendukung Before/After Split Compare (tirai geser live).
  * - Mendukung Penggaris AR 2-Sisi (Panjang x Lebar) dengan label live.
- * - Merender siluet 3D perabotan IKEA sesuai kategori (Sofa/Kursi, Meja, Rak, Tempat Tidur).
+ * - Merender siluet 3D perabotan sesuai kategori (Sofa/Kursi, Meja, Rak, Tempat Tidur).
  */
 object ARSurfaceVisualizer {
 
@@ -358,7 +359,7 @@ object ARSurfaceVisualizer {
     }
 
     /**
-     * Render Proyeksi Perabotan Virtual 3D IKEA di atas lantai dengan siluet sesuai kategori.
+     * Render Proyeksi Perabotan Virtual 3D di atas lantai dengan siluet sesuai kategori.
      */
     private fun renderVirtualFurniture3D(
         drawScope: DrawScope,
@@ -400,7 +401,7 @@ object ARSurfaceVisualizer {
             size = Size(halfW * 2.3f, halfD * 1.55f)
         )
 
-        // 2. Siluet 3D Sesuai Kategori Produk IKEA
+        // 2. Siluet 3D Sesuai Kategori Produk
         val kind = classifyFurnitureKind(item)
         when (kind) {
             "SOFA_CHAIR" -> drawSofaOrChair3D(drawScope, centerX, centerY, halfW, halfD, projHeight, primaryColor)
@@ -452,15 +453,12 @@ object ARSurfaceVisualizer {
         )
     }
 
-    private fun classifyFurnitureKind(item: FurnitureItem): String {
-        val text = "${item.name} ${item.type}".lowercase()
-        return when {
-            text.contains("sofa") || text.contains("chair") || text.contains("kursi") || text.contains("armchair") || text.contains("bench") -> "SOFA_CHAIR"
-            text.contains("table") || text.contains("desk") || text.contains("meja") -> "TABLE_DESK"
-            text.contains("bed") || text.contains("kasur") || text.contains("ranjang") -> "BED"
-            text.contains("shelv") || text.contains("rak") || text.contains("bookcase") || text.contains("kallax") || text.contains("billy") -> "SHELF"
-            else -> "BOX"
-        }
+    private fun classifyFurnitureKind(item: FurnitureItem): String = when (item.category) {
+        FurnitureCategory.SOFA, FurnitureCategory.CHAIR -> "SOFA_CHAIR"
+        FurnitureCategory.TABLE_DINING, FurnitureCategory.TABLE_COFFEE, FurnitureCategory.TABLE_WORK -> "TABLE_DESK"
+        FurnitureCategory.BED -> "BED"
+        FurnitureCategory.CABINET_SHELF -> "SHELF"
+        FurnitureCategory.FLOOR_LAMP, FurnitureCategory.WALL_DECOR -> "BOX"
     }
 
     private fun drawSofaOrChair3D(

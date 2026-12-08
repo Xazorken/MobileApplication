@@ -41,11 +41,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.tokobangunan.buildcraft.R
+import com.tokobangunan.buildcraft.data.model.AssetSources
 import com.tokobangunan.buildcraft.data.model.FurnitureItem
 import com.tokobangunan.buildcraft.data.model.RoomType
 import com.tokobangunan.buildcraft.presentation.components.AppIconButton
@@ -55,8 +57,8 @@ import com.tokobangunan.buildcraft.presentation.components.FurnitureImage
 import com.tokobangunan.buildcraft.presentation.components.IconButtonStyle
 import com.tokobangunan.buildcraft.presentation.components.Intents
 import com.tokobangunan.buildcraft.presentation.components.displayName
-import com.tokobangunan.buildcraft.presentation.components.formatRupiah
-import com.tokobangunan.buildcraft.presentation.components.formatRupiahShort
+import com.tokobangunan.buildcraft.presentation.components.fullName
+import com.tokobangunan.buildcraft.presentation.components.priceLabel
 import com.tokobangunan.buildcraft.presentation.components.parseHexColor
 import com.tokobangunan.buildcraft.presentation.components.typeLabel
 import com.tokobangunan.buildcraft.presentation.stores.Store
@@ -83,7 +85,7 @@ private fun heroRoomPhoto(room: RoomType): Int = when (room) {
 }
 
 /**
- * Detail Produk — Figma "02 · Detail Produk" (4:209), untuk perabotan IKEA.
+ * Detail Produk — Figma "02 · Detail Produk" (4:209), untuk perabotan produk nyata.
  */
 @Composable
 fun ProductDetailScreen(
@@ -93,6 +95,7 @@ fun ProductDetailScreen(
     onOpenStores: () -> Unit,
 ) {
     val context = LocalContext.current
+    val uriHandler = LocalUriHandler.current
     var isFavorite by rememberSaveable(furniture.id) { mutableStateOf(false) }
     val stores = StoreData.storesSelling(StoreStock.PERABOTAN)
 
@@ -117,7 +120,8 @@ fun ProductDetailScreen(
                     onClick = {
                         Intents.shareText(
                             context,
-                            "${furniture.displayName()} (${furniture.typeLabel()}) — ${formatRupiah(furniture.price)}\n" +
+                            "${furniture.fullName()} (${furniture.typeLabel()}) — ${furniture.priceLabel()}\n" +
+                                (furniture.productUrl?.let { "$it\n" } ?: "") +
                                 "Coba di ruanganmu dengan BuildCraft AR."
                         )
                     },
@@ -136,6 +140,11 @@ fun ProductDetailScreen(
 
             SpecChips(furniture)
 
+            SourceAndLink(
+                furniture = furniture,
+                onOpenProduct = { url -> runCatching { uriHandler.openUri(url) } }
+            )
+
             NearbyStores(
                 stores = stores,
                 onStoreClick = { Intents.openMapsSearch(context, it.name) },
@@ -144,7 +153,8 @@ fun ProductDetailScreen(
         }
 
         PriceBar(
-            price = furniture.price,
+            priceText = furniture.priceLabel(short = furniture.hasVerifiedPrice),
+            verified = furniture.hasVerifiedPrice,
             onTryInAR = { onTryInAR(furniture) },
             modifier = Modifier
                 .align(Alignment.BottomCenter)
@@ -180,8 +190,23 @@ private fun HeroSection(furniture: FurnitureItem) {
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(AppIcons.Cube, contentDescription = null, tint = Forest, modifier = Modifier.size(14.dp))
-            Text("Model 3D tersedia", style = AppText.Caption, color = Forest)
+            Text(
+                if (furniture.modelAsset != null) "Model 3D tersedia" else "Model 3D belum tersedia",
+                style = AppText.Caption, color = Forest
+            )
         }
+        // Foto latar adalah ilustrasi ruangan Figma, bukan foto produk ini.
+        Text(
+            "Ilustrasi ruangan",
+            style = AppText.Caption,
+            color = TextPrimaryDs,
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(14.dp)
+                .clip(Radius.Pill)
+                .background(Surface.copy(alpha = 0.88f))
+                .padding(horizontal = 10.dp, vertical = 6.dp)
+        )
         // Info card (glass terang)
         Row(
             modifier = Modifier
@@ -199,7 +224,13 @@ private fun HeroSection(furniture: FurnitureItem) {
             }
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
-                    text = furniture.name.uppercase(Locale.ROOT),
+                    text = furniture.brand,
+                    style = AppText.Caption,
+                    color = TextSecondaryDs,
+                    maxLines = 1
+                )
+                Text(
+                    text = furniture.displayName(),
                     style = AppText.DisplayM,
                     color = TextPrimaryDs,
                     maxLines = 2,
@@ -242,12 +273,44 @@ private fun SpecChips(furniture: FurnitureItem) {
             .padding(start = 16.dp, end = 16.dp, top = 14.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        SpecChip(AppIcons.Ruler, "${furniture.widthCm} × ${furniture.depthCm} × ${furniture.heightCm} cm")
+        SpecChip(AppIcons.Ruler, furniture.dimensionLabel)
         SpecChip(AppIcons.Layers, furniture.material.substringBefore(",").trim())
-        SpecChip(
-            AppIcons.Star,
-            String.format(Locale("in", "ID"), "%.1f (%d)", furniture.rating, furniture.reviewCount)
-        )
+        furniture.assetLicense?.let { license -> SpecChip(AppIcons.Cube, "Model 3D • $license") }
+    }
+}
+
+/** Sumber aset + lisensi, dan tautan ke halaman produk resmi (bukan klaim stok toko lokal). */
+@Composable
+private fun SourceAndLink(furniture: FurnitureItem, onOpenProduct: (String) -> Unit) {
+    val source = AssetSources.byKey(furniture.assetSource)
+    Column(
+        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Text(furniture.description, style = AppText.BodyS, color = TextPrimaryDs)
+        Text("Ukuran resmi: ${furniture.measurementsRaw}", style = AppText.Caption, color = TextSecondaryDs)
+        if (source != null) {
+            Text(
+                "Sumber model 3D: ${source.name} (${source.license})" +
+                    if (source.nonCommercial) " — hanya non-komersial" else "",
+                style = AppText.Caption,
+                color = TextSecondaryDs
+            )
+        }
+        furniture.productUrl?.let { url ->
+            val host = runCatching { java.net.URI(url).host?.removePrefix("www.") }.getOrNull() ?: url
+            Row(
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .clip(Radius.Pill)
+                    .clickable(role = Role.Button, onClickLabel = "Buka halaman produk resmi") { onOpenProduct(url) },
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Lihat produk asli di $host", style = AppText.LabelM, color = Forest)
+                Icon(AppIcons.External, contentDescription = null, tint = Forest, modifier = Modifier.size(14.dp))
+            }
+        }
     }
 }
 
@@ -316,7 +379,7 @@ private fun NearbyStores(stores: List<Store>, onStoreClick: (Store) -> Unit, onS
 }
 
 @Composable
-private fun PriceBar(price: Double, onTryInAR: () -> Unit, modifier: Modifier = Modifier) {
+private fun PriceBar(priceText: String, verified: Boolean, onTryInAR: () -> Unit, modifier: Modifier = Modifier) {
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -331,11 +394,16 @@ private fun PriceBar(price: Double, onTryInAR: () -> Unit, modifier: Modifier = 
             horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalAlignment = Alignment.Bottom
         ) {
-            Text(formatRupiahShort(price), style = AppText.DisplayL, color = TextOnDark, maxLines = 1)
-            Text(
-                "/unit", style = AppText.BodyS, color = Color.White.copy(alpha = 0.7f),
-                modifier = Modifier.padding(bottom = 6.dp)
-            )
+            if (verified) {
+                Text(priceText, style = AppText.DisplayL, color = TextOnDark, maxLines = 1)
+                Text(
+                    "/unit", style = AppText.BodyS, color = Color.White.copy(alpha = 0.7f),
+                    modifier = Modifier.padding(bottom = 6.dp)
+                )
+            } else {
+                // Harga belum dicek di sumber resmi: jangan tampilkan angka karangan.
+                Text(priceText, style = AppText.LabelM, color = TextOnDark, maxLines = 2)
+            }
         }
         Spacer(Modifier.size(8.dp))
         Row(

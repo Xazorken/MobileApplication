@@ -9,10 +9,10 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface FurnitureDao {
-    @Query("SELECT * FROM furniture_items ORDER BY rating DESC, name ASC")
+    @Query("SELECT * FROM furniture_items ORDER BY category ASC, brand ASC, name ASC")
     fun getAllFurniture(): Flow<List<FurnitureEntity>>
 
-    @Query("SELECT * FROM furniture_items WHERE roomCategory = :category ORDER BY rating DESC")
+    @Query("SELECT * FROM furniture_items WHERE roomCategory = :category ORDER BY category ASC, name ASC")
     fun getFurnitureByRoom(category: String): Flow<List<FurnitureEntity>>
 
     @Query("SELECT * FROM furniture_items WHERE id = :id LIMIT 1")
@@ -20,10 +20,10 @@ interface FurnitureDao {
 
     @Query("""
         SELECT * FROM furniture_items 
-        WHERE name LIKE '%' || :query || '%' 
-           OR type LIKE '%' || :query || '%' 
+        WHERE name LIKE '%' || :query || '%'
+           OR brand LIKE '%' || :query || '%'
            OR color LIKE '%' || :query || '%'
-           OR articleNumber LIKE '%' || :query || '%'
+           OR sku LIKE '%' || :query || '%'
         ORDER BY name ASC
     """)
     fun searchFurniture(query: String): Flow<List<FurnitureEntity>>

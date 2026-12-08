@@ -42,7 +42,7 @@ import com.tokobangunan.buildcraft.presentation.components.AppIcons
 import com.tokobangunan.buildcraft.presentation.components.FurnitureImage
 import com.tokobangunan.buildcraft.presentation.components.IconButtonStyle
 import com.tokobangunan.buildcraft.presentation.components.displayName
-import com.tokobangunan.buildcraft.presentation.components.formatRupiah
+import com.tokobangunan.buildcraft.presentation.components.priceLabel
 import com.tokobangunan.buildcraft.presentation.components.parseHexColor
 import com.tokobangunan.buildcraft.presentation.theme.AppText
 import com.tokobangunan.buildcraft.presentation.theme.GlassFill
@@ -54,10 +54,10 @@ import kotlin.math.sin
 
 /*
  * Kontrol mode Perabotan — Figma 03 · AR Perabotan.
- * Objek 3D tetap digambar oleh overlay Canvas lama (ARSurfaceVisualizer).
+ * Objek 3D masih digambar overlay Canvas (ARSurfaceVisualizer); model .glb dirender di Fase 3.
  */
 
-/** Kartu kaca nama + harga + warna perabot yang sedang ditaruh. */
+/** Kartu kaca merek + nama + dimensi resmi + harga + warna perabot yang sedang ditaruh. */
 @Composable
 internal fun FurnitureLabelCard(item: FurnitureItem, modifier: Modifier = Modifier) {
     Column(
@@ -67,8 +67,10 @@ internal fun FurnitureLabelCard(item: FurnitureItem, modifier: Modifier = Modifi
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
+        Text(item.brand, style = AppText.Caption, color = TextOnDark.copy(alpha = 0.8f), maxLines = 1)
         Text(item.displayName(), style = AppText.TitleM, color = TextOnDark, maxLines = 1)
-        Text(formatRupiah(item.price), style = AppText.BodyS, color = TextOnDark.copy(alpha = 0.88f))
+        Text(item.dimensionLabel, style = AppText.BodyS, color = TextOnDark.copy(alpha = 0.88f))
+        Text(item.priceLabel(), style = AppText.BodyS, color = TextOnDark.copy(alpha = 0.88f))
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Box(
                 Modifier

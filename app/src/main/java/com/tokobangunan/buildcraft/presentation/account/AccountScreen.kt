@@ -60,6 +60,7 @@ fun AccountScreen(
     onNavigateToProjects: () -> Unit,
     onNavigateToEstimator: () -> Unit,
     onNavigateToScanner: () -> Unit,
+    onNavigateToLicenses: () -> Unit = {},
     onBack: () -> Unit = {}
 ) {
     val darkHeaderBg = Color(0xFF1E222B)
@@ -232,6 +233,15 @@ fun AccountScreen(
                         title = "Scan Barcode / OCR Label Produk",
                         subtitle = "Pindai label kemasan cat & keramik",
                         onClick = onNavigateToScanner
+                    )
+
+                    AccountMenuItem(
+                        icon = Icons.Default.Info,
+                        iconBg = Color(0xFFF1F5F9),
+                        iconTint = Color(0xFF475569),
+                        title = "Tentang & Lisensi",
+                        subtitle = "Sumber model 3D & foto produk, atribusi lisensi",
+                        onClick = onNavigateToLicenses
                     )
 
                     Spacer(modifier = Modifier.height(20.dp))

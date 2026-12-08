@@ -22,5 +22,12 @@ data class Product(
     val barcode: String,                    // Barcode EAN-13 / Code-128 untuk ML Kit scan
     val description: String,
     val finishType: String,                 // "Matte", "Glossy", "Satin", "Textured"
-    val suitableRooms: List<RoomType> = listOf(RoomType.SEMUA)
+    val suitableRooms: List<RoomType> = listOf(RoomType.SEMUA),
+    // Aset & sumber produk nyata (diisi Fase 4–5; null = belum ada / PERLU DIVERIFIKASI)
+    val textureAsset: String? = null,       // path tekstur di assets/textures/
+    val sku: String? = null,                // kode produk resmi merek
+    val productUrl: String? = null,         // halaman produk resmi
+    val assetSource: String? = null,        // sumber tekstur/foto
+    val assetLicense: String? = null,
+    val purchaseLinks: List<PurchaseLink> = emptyList()
 )

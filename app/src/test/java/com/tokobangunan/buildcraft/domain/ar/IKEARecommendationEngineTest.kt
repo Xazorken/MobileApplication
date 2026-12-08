@@ -1,6 +1,7 @@
 package com.tokobangunan.buildcraft.domain.ar
 
 import com.tokobangunan.buildcraft.data.local.SeedData
+import com.tokobangunan.buildcraft.data.model.FurnitureCategory
 import com.tokobangunan.buildcraft.data.model.RoomType
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -47,9 +48,9 @@ class IKEARecommendationEngineTest {
         )
 
         assertTrue(recommended.isNotEmpty())
-        val malmBed = recommended.find { it.name == "MALM" }
-        assertNotNull(malmBed)
-        assertTrue(malmBed!!.matchScore >= 75)
+        val fisherBed = recommended.find { it.sku == "B07B51H7B1" }   // Rivet Fisher, kayu rustic
+        assertNotNull(fisherBed)
+        assertTrue(fisherBed!!.matchScore >= 75)
     }
 
     @Test
@@ -65,10 +66,10 @@ class IKEARecommendationEngineTest {
         )
 
         assertTrue(recommended.isNotEmpty())
-        val mickeDesk = recommended.find { it.name == "MICKE" }
-        val markusChair = recommended.find { it.name == "MARKUS" }
-        assertNotNull(mickeDesk)
-        assertNotNull(markusChair)
+        val desks = recommended.filter { it.category == FurnitureCategory.TABLE_WORK }
+        val bookcase = recommended.find { it.sku == "B075Z6YS1Z" }   // Stone & Beam Larson
+        assertEquals(2, desks.size)
+        assertNotNull(bookcase)
     }
 
     @Test

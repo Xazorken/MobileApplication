@@ -81,6 +81,7 @@ import io.github.sceneview.math.Position
 import io.github.sceneview.math.Size
 import io.github.sceneview.rememberEngine
 import io.github.sceneview.rememberMaterialLoader
+import io.github.sceneview.rememberModelLoader
 import io.github.sceneview.rememberOnGestureListener
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -96,7 +97,7 @@ private const val SAMPLE_INTERVAL_NS = 250_000_000L
 private const val IN_VIEW_STABLE_SAMPLES = 3
 
 /** Ketukan dinding manual yang lebih jauh dari ini dianggap tidak akurat. */
-private const val MAX_TAP_DISTANCE_M = 8f
+internal const val MAX_TAP_DISTANCE_M = 8f
 
 /**
  * Mode Cat menawarkan dinding manual setelah pelacakan berjalan selama ini tanpa dinding terdeteksi.
@@ -105,8 +106,8 @@ private const val MAX_TAP_DISTANCE_M = 8f
 private const val WALL_HINT_DELAY_MS = 3_000L
 
 /** Bidang potong proyeksi kamera; hanya rasio x/y matriksnya yang dipakai untuk arah sinar. */
-private const val PROJECTION_NEAR_M = 0.1f
-private const val PROJECTION_FAR_M = 100f
+internal const val PROJECTION_NEAR_M = 0.1f
+internal const val PROJECTION_FAR_M = 100f
 
 private const val AVAILABILITY_ATTEMPTS = 5
 private const val AVAILABILITY_RETRY_MS = 400L
@@ -138,6 +139,7 @@ internal fun ArSurfaceLayer(
     state: ARPreviewState,
     mode: ARMode,
     chromePadding: PaddingValues,
+    furniture: FurnitureSceneController,
     onCoachingChanged: (Boolean) -> Unit,
 ) {
     val requested = state.arSession.engine
@@ -157,9 +159,10 @@ internal fun ArSurfaceLayer(
             )
             ArEngine.ARCORE -> ArCoreScene(
                 viewModel = viewModel,
-                session = state.arSession,
+                state = state,
                 mode = mode,
                 chromePadding = chromePadding,
+                furniture = furniture,
                 onCoachingChanged = onCoachingChanged,
             )
             ArEngine.KLASIK -> ClassicCameraLayer(viewModel, state, chromePadding)
@@ -172,14 +175,19 @@ internal fun ArSurfaceLayer(
 @Composable
 private fun ArCoreScene(
     viewModel: ARVisualizerViewModel,
-    session: ArSessionState,
+    state: ARPreviewState,
     mode: ARMode,
     chromePadding: PaddingValues,
+    furniture: FurnitureSceneController,
     onCoachingChanged: (Boolean) -> Unit,
 ) {
+    val session = state.arSession
     val haptic = LocalHapticFeedback.current
     val engine = rememberEngine()
     val materialLoader = rememberMaterialLoader(engine)
+    val modelLoader = rememberModelLoader(engine)
+    val furnitureMaterials = rememberFurnitureMaterials(materialLoader)
+    val currentMode by rememberUpdatedState(mode)
     val frameLoop = remember { ArFrameLoop() }
     val coachingCallback by rememberUpdatedState(onCoachingChanged)
 
@@ -203,7 +211,19 @@ private fun ArCoreScene(
         onDispose {
             coachingCallback(false)
             viewModel.resetArSessionData()
+            // Anchor mati bersama sesi; daftar perabot tetap di ViewModel (bisa ditaruh ulang).
+            furniture.releaseAll()
         }
+    }
+
+    // Perabot yang dihapus dari daftar → lepas anchor-nya (dibaca dari state terkini, bukan kunci
+    // efek, agar anchor yang baru saja dibuat di frame callback tidak ikut terlepas).
+    val placedIds = state.placedFurniture.map { it.instanceId }.toSet()
+    LaunchedEffect(placedIds) {
+        furniture.retainOnly(viewModel.uiState.value.placedFurniture.map { it.instanceId }.toSet())
+    }
+    LaunchedEffect(state.furniturePlacementIssue) {
+        if (state.furniturePlacementIssue != null) haptic.performHapticFeedback(HapticFeedbackType.Reject)
     }
 
     // "Batal", "Hapus", atau mulai ulang dari UI → lepas anchor lama selagi sesi masih hidup.
@@ -271,6 +291,17 @@ private fun ArCoreScene(
                 val tracking = frame.camera.trackingState == TrackingState.TRACKING
                 isTracking = tracking
 
+                if (currentMode == ARMode.PERABOTAN) {
+                    val current = viewModel.uiState.value
+                    frameLoop.takeTap()?.let { tap ->
+                        if (handleFurnitureTap(viewModel, furniture, frame, arSession, tap, viewSize, manualWall)) {
+                            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                        }
+                    }
+                    furniture.processDrag(frame, current.selectedPlacementId, viewSize)
+                    furniture.resolveDuplicates(arSession, current.placedFurniture, viewModel::onDuplicateResolved)
+                }
+
                 frameLoop.takeTap()?.let { tap ->
                     val current = viewModel.uiState.value
                     var currentStep = current.arSession.manualWallStep
@@ -320,11 +351,34 @@ private fun ArCoreScene(
                         isTracking = tracking,
                         surfaces = ArSurfaceClassifier.summarize(samples, frameLoop.inView.offer(center)),
                     )
+                    val placed = viewModel.uiState.value.placedFurniture
+                    if (placed.isNotEmpty() && tracking) {
+                        viewModel.onPlacementWarnings(placementWarnings(arSession, placed, furniture.anchors, manualWall))
+                    }
                 }
             },
             onTrackingFailureChanged = { trackingFailure = it },
             onGestureListener = rememberOnGestureListener(
-                onSingleTapConfirmed = { event, _ -> frameLoop.queueTap(Offset(event.x, event.y)) }
+                onSingleTapConfirmed = { event, node ->
+                    // Mengetuk perabot yang sudah ditaruh = memilihnya; ketukan lain diproses di frame.
+                    val tapped = if (currentMode == ARMode.PERABOTAN) node?.furnitureInstanceId() else null
+                    if (tapped != null) viewModel.selectPlacement(tapped) else frameLoop.queueTap(Offset(event.x, event.y))
+                },
+                // Seret satu jari & putar dua jari hanya untuk perabot terpilih. Cubit (skala) sengaja
+                // tidak ditangani: ukuran perabot terkunci 1:1.
+                onMoveBegin = { _, e, _ -> if (currentMode == ARMode.PERABOTAN) furniture.queueDrag(Offset(e.x, e.y)) },
+                onMove = { _, e, _ -> if (currentMode == ARMode.PERABOTAN) furniture.queueDrag(Offset(e.x, e.y)) },
+                onMoveEnd = { _, _, _ -> furniture.queueDragEnd() },
+                onRotate = { detector, _, _ ->
+                    // Sudut layar bertambah searah jarum jam (y ke bawah); yaw ARCore berlawanan.
+                    if (currentMode == ARMode.PERABOTAN) furniture.addLiveRotation(-detector.rotation)
+                },
+                onRotateEnd = { _, _, _ ->
+                    val delta = furniture.takeLiveRotation()
+                    viewModel.uiState.value.selectedPlacementId?.let { id ->
+                        if (delta != 0f) viewModel.rotatePlacement(id, delta)
+                    }
+                },
             ),
             cameraPermissionOverlay = { permission ->
                 ARCameraPermissionOverlay(permission, contentPadding = chromePadding)
@@ -346,7 +400,15 @@ private fun ArCoreScene(
                     else -> Unit
                 }
             },
+            modelLoader = modelLoader,
         ) {
+            PlacedFurnitureNodes(
+                placed = state.placedFurniture,
+                selectedId = state.selectedPlacementId,
+                controller = furniture,
+                modelLoader = modelLoader,
+                materials = furnitureMaterials,
+            )
             firstPoint?.let { anchor ->
                 AnchorNode(anchor = anchor) {
                     SphereNode(radius = MARKER_RADIUS_M, materialInstance = markerMaterial)
@@ -494,7 +556,7 @@ private fun resolveManualWallTap(
  * Titik di bidang lantai. Anchor menempel pada [plane] lantai bila ada (ikut terkoreksi saat ARCore
  * memperbaiki plane); tanpa lantai terdeteksi, anchor dunia biasa dari [session].
  */
-private class FloorPoint(val plane: Plane?, val pose: Pose, private val session: Session) {
+internal class FloorPoint(val plane: Plane?, val pose: Pose, private val session: Session) {
     fun anchorAt(anchorPose: Pose): Anchor? = runCatching {
         plane?.createAnchor(anchorPose) ?: session.createAnchor(anchorPose)
     }.getOrNull()
@@ -504,7 +566,7 @@ private class FloorPoint(val plane: Plane?, val pose: Pose, private val session:
  * Titik lantai di bawah ketukan. Hit test ARCore lebih dulu; bila luput (kaki dinding sering di luar
  * poligon lantai, atau lantai belum terdeteksi), sinar kamera dipotongkan dengan bidang lantai.
  */
-private fun floorPointAt(
+internal fun floorPointAt(
     frame: Frame,
     session: Session,
     tap: Offset,
@@ -591,7 +653,7 @@ private fun Plane.toPlaneSample(): PlaneSample? {
     return PlaneSample(surface = surface, extentXM = extentX, extentZM = extentZ)
 }
 
-private fun Anchor.detachQuietly() {
+internal fun Anchor.detachQuietly() {
     runCatching { detach() }
 }
 

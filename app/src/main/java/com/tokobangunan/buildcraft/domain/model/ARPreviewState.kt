@@ -54,6 +54,16 @@ data class ARPreviewState(
     val furniturePlacementOffsetNorm: Pair<Float, Float> = Pair(0.5f, 0.72f),
     val furnitureRotationDegrees: Float = 0f,
 
+    // Penempatan perabot 3D ARCore (Fase 3): banyak perabot, masing-masing dengan anchor sendiri.
+    /** Seluruh katalog perabot beserta skor kecocokan untuk ruangan aktif (pemilih perabot). */
+    val furnitureCatalog: List<FurnitureItem> = emptyList(),
+    /** Perabot yang akan ditaruh pada ketukan berikutnya; null = ketukan tidak menaruh apa pun. */
+    val armedFurniture: FurnitureItem? = null,
+    val placedFurniture: List<PlacedFurniture> = emptyList(),
+    val selectedPlacementId: Long? = null,
+    /** Pesan ketukan yang gagal menaruh perabot (mis. bukan lantai); null = tidak ada. */
+    val furniturePlacementIssue: String? = null,
+
     // AR Virtual Ruler 2-Sisi: Sisi 1 (Panjang) & Sisi 2 (Lebar)
     val activeRulerAxis: Int = 1, // 1 = Panjang, 2 = Lebar
     val rulerPointA: Pair<Float, Float>? = null,

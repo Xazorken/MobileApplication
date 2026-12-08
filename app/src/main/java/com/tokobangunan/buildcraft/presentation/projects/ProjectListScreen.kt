@@ -52,6 +52,12 @@ import androidx.compose.ui.unit.dp
 import com.tokobangunan.buildcraft.R
 import com.tokobangunan.buildcraft.data.local.entity.ProjectEntity
 import com.tokobangunan.buildcraft.data.model.Product
+import com.tokobangunan.buildcraft.domain.model.PlacedFurniture
+import com.tokobangunan.buildcraft.domain.model.PlacedFurnitureTotals
+import com.tokobangunan.buildcraft.presentation.ar_preview.components.totalsLabel
+import com.tokobangunan.buildcraft.presentation.components.FurnitureImage
+import com.tokobangunan.buildcraft.presentation.components.displayName
+import com.tokobangunan.buildcraft.presentation.components.priceLabel
 import com.tokobangunan.buildcraft.presentation.components.AppChip
 import com.tokobangunan.buildcraft.presentation.components.AppIconButton
 import com.tokobangunan.buildcraft.presentation.components.AppIcons
@@ -118,7 +124,10 @@ private fun roomPhoto(roomName: String): Int {
 
 /**
  * Desain Ruangan — Figma "07 · Desain Ruangan Saya" (6:486).
- * Ringkasan material per ruangan dari proyek tersimpan (Room) + total estimasi.
+ * Ringkasan material per ruangan dari proyek tersimpan (Room) + total estimasi, plus perabot 3D
+ * yang ditaruh di layar AR (sesi aplikasi ini) beserta total harganya.
+ *
+ * @param placedFurniture perabot yang sedang ditaruh di AR; hanya disimpan selama aplikasi terbuka.
  */
 @Composable
 fun ProjectListScreen(
@@ -127,6 +136,8 @@ fun ProjectListScreen(
     onFindInStore: () -> Unit,
     onStartDesign: () -> Unit,
     onBack: () -> Unit,
+    placedFurniture: List<PlacedFurniture> = emptyList(),
+    onOpenArFurniture: () -> Unit = {},
 ) {
     val projects by viewModel.projects.collectAsState()
     val context = LocalContext.current
@@ -170,6 +181,13 @@ fun ProjectListScreen(
             }
 
             if (design == null) {
+                if (placedFurniture.isNotEmpty()) {
+                    PlacedFurnitureCard(
+                        placed = placedFurniture,
+                        onOpenAr = onOpenArFurniture,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                    )
+                }
                 EmptyState(onStartDesign)
                 return@Column
             }
@@ -202,6 +220,9 @@ fun ProjectListScreen(
                         products = products,
                         onDelete = { project -> scope.launch { viewModel.deleteProject(project) } }
                     )
+                }
+                if (placedFurniture.isNotEmpty()) {
+                    PlacedFurnitureCard(placed = placedFurniture, onOpenAr = onOpenArFurniture)
                 }
             }
         }
@@ -317,6 +338,64 @@ private fun SectionCard(
                 )
             }
         }
+    }
+}
+
+/**
+ * Perabot yang ditaruh di AR: foto, merek, nama, dimensi, harga per item, dan total. Harga yang
+ * belum diverifikasi tidak ikut dijumlahkan (ditandai "perlu dicek").
+ */
+@Composable
+private fun PlacedFurnitureCard(
+    placed: List<PlacedFurniture>,
+    onOpenAr: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val totals = PlacedFurnitureTotals.of(placed)
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(Radius.xl))
+            .background(Surface)
+            .padding(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(AppIcons.Sofa, contentDescription = null, tint = Sage600, modifier = Modifier.size(14.dp))
+            Text("Perabot di AR", style = AppText.Caption, color = Sage600, modifier = Modifier.weight(1f))
+            Text(
+                "Buka AR",
+                style = AppText.LabelM,
+                color = Forest,
+                modifier = Modifier
+                    .clip(Radius.Pill)
+                    .clickable(role = Role.Button, onClickLabel = "Buka perabot di AR", onClick = onOpenAr)
+                    .padding(horizontal = 12.dp, vertical = 14.dp)
+            )
+        }
+        placed.forEach { p ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                FurnitureImage(item = p.item, modifier = Modifier.size(40.dp).clip(RoundedCornerShape(Radius.sm)), iconSize = 18.dp)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                    Text(
+                        "${p.item.brand} ${p.item.displayName()}",
+                        style = AppText.LabelM, color = TextPrimaryDs, maxLines = 1, overflow = TextOverflow.Ellipsis
+                    )
+                    Text(p.item.dimensionLabel, style = AppText.Caption, color = TextSecondaryDs, maxLines = 1)
+                }
+                Text(
+                    p.item.priceLabel(short = true),
+                    style = AppText.LabelM,
+                    color = if (p.item.hasVerifiedPrice) TextPrimaryDs else TextSecondaryDs,
+                    maxLines = 1
+                )
+            }
+        }
+        Text(totalsLabel(totals), style = AppText.Caption, color = TextSecondaryDs)
     }
 }
 

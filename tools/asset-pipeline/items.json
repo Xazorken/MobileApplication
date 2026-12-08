@@ -1,0 +1,278 @@
+[
+ {
+  "id": "B07B4M4HDS",
+  "src": "raw/abo/B07B4M4HDS.glb",
+  "out": "sofa_andover.glb",
+  "maxTex": 2048,
+  "rotY": 0,
+  "wall": false,
+  "official": [
+   198.1,
+   96.5,
+   88.9
+  ]
+ },
+ {
+  "id": "B07P8SRVPN",
+  "src": "raw/abo/B07P8SRVPN.glb",
+  "out": "sofa_revolve_loveseat.glb",
+  "maxTex": 2048,
+  "rotY": 0,
+  "wall": false,
+  "official": [
+   143.0,
+   87.9,
+   89.9
+  ]
+ },
+ {
+  "id": "B07HSBJ7J9",
+  "src": "raw/abo/B07HSBJ7J9.glb",
+  "out": "chair_woodley_dining.glb",
+  "maxTex": 1024,
+  "rotY": 0,
+  "wall": false,
+  "official": [
+   44.5,
+   61.0,
+   101.6
+  ]
+ },
+ {
+  "id": "B07BWKFNF6",
+  "src": "raw/abo/B07BWKFNF6.glb",
+  "out": "chair_revolve_armchair.glb",
+  "maxTex": 1024,
+  "rotY": 0,
+  "wall": false,
+  "official": [
+   83.1,
+   87.9,
+   89.9
+  ]
+ },
+ {
+  "id": "B075YQXRJM",
+  "src": "raw/abo/B075YQXRJM.glb",
+  "out": "table_dining_midcentury.glb",
+  "maxTex": 2048,
+  "rotY": 0,
+  "wall": false,
+  "official": [
+   134.9,
+   80.0,
+   72.4
+  ]
+ },
+ {
+  "id": "B0853Q3Z93",
+  "src": "raw/abo/B0853Q3Z93.glb",
+  "out": "table_dining_noah_round.glb",
+  "maxTex": 2048,
+  "rotY": 0,
+  "wall": false,
+  "official": [
+   89.9,
+   89.9,
+   76.2
+  ]
+ },
+ {
+  "id": "B07QC876Z6",
+  "src": "raw/abo/B07QC876Z6.glb",
+  "out": "table_coffee_rivet_modern.glb",
+  "maxTex": 2048,
+  "rotY": 0,
+  "wall": false,
+  "official": [
+   100.0,
+   55.0,
+   42.0
+  ]
+ },
+ {
+  "id": "B07J29N3R4",
+  "src": "raw/abo/B07J29N3R4.glb",
+  "out": "table_coffee_lift_top.glb",
+  "maxTex": 2048,
+  "rotY": 0,
+  "wall": false,
+  "official": [
+   101.6,
+   48.3,
+   45.7
+  ]
+ },
+ {
+  "id": "B07QGFS4JC",
+  "src": "raw/abo/B07QGFS4JC.glb",
+  "out": "table_work_midcentury_desk.glb",
+  "maxTex": 2048,
+  "rotY": 0,
+  "wall": false,
+  "official": [
+   106.7,
+   66.0,
+   75.4
+  ]
+ },
+ {
+  "id": "B07R7W7ZMP",
+  "src": "raw/abo/B07R7W7ZMP.glb",
+  "out": "table_work_study_desk.glb",
+  "maxTex": 2048,
+  "rotY": 0,
+  "wall": false,
+  "official": [
+   99.1,
+   49.9,
+   76.2
+  ]
+ },
+ {
+  "id": "B075Z6YS1Z",
+  "src": "raw/abo/B075Z6YS1Z.glb",
+  "out": "shelf_larson_bookcase.glb",
+  "maxTex": 2048,
+  "rotY": 0,
+  "wall": false,
+  "official": [
+   86.4,
+   35.6,
+   186.1
+  ]
+ },
+ {
+  "id": "B07G4ZXLC8",
+  "src": "raw/abo/B07G4ZXLC8.glb",
+  "out": "cabinet_franklin.glb",
+  "maxTex": 1024,
+  "rotY": 0,
+  "wall": false,
+  "official": [
+   80.0,
+   39.6,
+   78.0
+  ]
+ },
+ {
+  "id": "B07B51H7B1",
+  "src": "raw/abo/B07B51H7B1.glb",
+  "out": "bed_fisher_queen.glb",
+  "maxTex": 2048,
+  "rotY": 0,
+  "wall": false,
+  "official": [
+   160.7,
+   218.4,
+   129.5
+  ]
+ },
+ {
+  "id": "B07B4W7X1Y",
+  "src": "raw/abo/B07B4W7X1Y.glb",
+  "out": "bed_duwamish_queen.glb",
+  "maxTex": 2048,
+  "rotY": 0,
+  "wall": false,
+  "official": [
+   161.3,
+   213.4,
+   144.8
+  ]
+ },
+ {
+  "id": "B0825D873D",
+  "src": "raw/abo/B0825D873D.glb",
+  "out": "lamp_scandinavian_striped.glb",
+  "maxTex": 1024,
+  "rotY": 0,
+  "wall": false,
+  "official": [
+   38.1,
+   38.1,
+   148.0
+  ]
+ },
+ {
+  "id": "B07376VCCW",
+  "src": "raw/abo/B07376VCCW.glb",
+  "out": "lamp_deco_metal.glb",
+  "maxTex": 1024,
+  "rotY": 0,
+  "wall": false,
+  "official": [
+   45.7,
+   45.7,
+   151.1
+  ]
+ },
+ {
+  "id": "B073P14C3L",
+  "src": "raw/abo/B073P14C3L.glb",
+  "out": "wall_boho_print.glb",
+  "maxTex": 2048,
+  "rotY": 0,
+  "wall": true,
+  "official": [
+   55.9,
+   2.9,
+   55.9
+  ]
+ },
+ {
+  "id": "B075YLPZ37",
+  "src": "raw/abo/B075YLPZ37.glb",
+  "out": "wall_abstract_triangles.glb",
+  "maxTex": 2048,
+  "rotY": 0,
+  "wall": true,
+  "official": [
+   83.8,
+   1.3,
+   83.8
+  ]
+ },
+ {
+  "id": "30449908",
+  "src": "raw/ikea/LACK_30449908.glb",
+  "out": "table_coffee_ikea_lack.glb",
+  "maxTex": 1024,
+  "rotY": 0,
+  "wall": false,
+  "official": [
+   55,
+   55,
+   null
+  ],
+  "dropHardware": true
+ },
+ {
+  "id": "00333947",
+  "src": "raw/ikea/EKET_00333947.glb",
+  "out": "cabinet_ikea_eket.glb",
+  "maxTex": 1024,
+  "rotY": -90,
+  "wall": false,
+  "official": [
+   70,
+   35,
+   35
+  ],
+  "dropHardware": true
+ },
+ {
+  "id": "60155602",
+  "src": "raw/ikea/DALFRED_60155602.glb",
+  "out": "chair_ikea_dalfred.glb",
+  "maxTex": 1024,
+  "rotY": 0,
+  "wall": false,
+  "official": [
+   null,
+   null,
+   null
+  ],
+  "dropHardware": true
+ }
+]

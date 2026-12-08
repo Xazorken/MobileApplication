@@ -6,10 +6,14 @@ import com.tokobangunan.buildcraft.data.model.RoomType
 import kotlin.math.abs
 
 /**
- * Engine rekomendasi cerdas perabotan dataset IKEA (votiakov/ikea-products-sample).
+ * Engine rekomendasi perabotan (nama kelas dipertahankan dari versi awal; katalog kini berisi
+ * produk nyata berbagai merek, bukan hanya IKEA).
  * Menganalisis keserasian estetika warna cat/lantai AR dan proporsi dimensi fisik ruangan.
  */
 object IKEARecommendationEngine {
+
+    /** Kata warna kayu/tanah (Inggris dari data resmi + Indonesia dari terjemahan katalog). */
+    private val WOOD_OR_EARTH_WORDS = listOf("walnut", "espresso", "natural", "kayu", "cokelat")
 
     /**
      * Merekomendasikan perabotan berdasarkan tipe ruangan yang terdeteksi di AR,
@@ -21,12 +25,14 @@ object IKEARecommendationEngine {
         activeTileHex: String,
         roomWidthM: Double = 4.0,
         roomLengthM: Double = 3.0,
-        allFurniture: List<FurnitureItem>
+        allFurniture: List<FurnitureItem>,
+        /** true = semua produk dinilai (pemilih perabot); false = hanya produk ruangan ini. */
+        includeOtherRooms: Boolean = false
     ): List<FurnitureItem> {
         val roomAreaM2 = roomWidthM * roomLengthM
 
         return allFurniture
-            .filter { it.roomCategory == detectedRoom || detectedRoom == RoomType.SEMUA }
+            .filter { includeOtherRooms || it.roomCategory == detectedRoom || detectedRoom == RoomType.SEMUA }
             .map { item ->
                 val (score, reason) = evaluateSuitability(
                     item = item,
@@ -43,7 +49,7 @@ object IKEARecommendationEngine {
                     isRecommended = score >= 80
                 )
             }
-            .sortedWith(compareByDescending<FurnitureItem> { it.matchScore }.thenByDescending { it.rating })
+            .sortedWith(compareByDescending<FurnitureItem> { it.matchScore }.thenBy { it.name })
     }
 
     private fun evaluateSuitability(
@@ -73,7 +79,8 @@ object IKEARecommendationEngine {
         // Kontras Estetis: Dinding Gelap (Navy, Terracotta, Charcoal) sangat cocok dengan perabotan Terang (White, Light Oak)
         val isPaintDark = paintLuminance < 0.45f
         val isFurnitureLight = furnitureLuminance > 0.65f
-        val isFurnitureWoodOrEarth = item.color.contains("oak", ignoreCase = true) ||
+        val isFurnitureWoodOrEarth = WOOD_OR_EARTH_WORDS.any { item.color.contains(it, ignoreCase = true) } ||
+                item.color.contains("oak", ignoreCase = true) ||
                 item.color.contains("bamboo", ignoreCase = true) ||
                 item.color.contains("wood", ignoreCase = true) ||
                 item.color.contains("brown", ignoreCase = true)
