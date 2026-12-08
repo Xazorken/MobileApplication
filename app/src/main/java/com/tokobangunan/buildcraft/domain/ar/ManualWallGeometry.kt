@@ -73,6 +73,36 @@ object ManualWallGeometry {
         )
     }
 
+    /**
+     * Dinding satu ketukan: berdiri di titik lantai P (kaki dinding) dan tegak lurus garis pandang
+     * dari posisi ponsel (viewerX, viewerZ) ke P, dengan P di tengah. Untuk dinding polos yang tidak
+     * bisa dideteksi ARCore; lebar & arah tepat didapat dari ketukan kedua.
+     * Null bila P hampir tepat di bawah ponsel (arah pandang horizontal tidak bisa ditentukan).
+     */
+    fun facingViewer(
+        px: Float, py: Float, pz: Float,
+        viewerX: Float, viewerZ: Float,
+        widthM: Float = ONE_TAP_WIDTH_M,
+        heightM: Float = DEFAULT_HEIGHT_M,
+    ): ManualWall? {
+        val dx = px - viewerX
+        val dz = pz - viewerZ
+        val distance = hypot(dx, dz)
+        if (distance < MIN_VIEW_DISTANCE_M) return null
+        // Arah sepanjang dinding = tegak lurus garis pandang (dx, dz).
+        val ux = -dz / distance
+        val uz = dx / distance
+        val half = widthM / 2f
+        val result = fromFloorPoints(px - ux * half, py, pz - uz * half, px + ux * half, py, pz + uz * half, heightM)
+        return (result as? ManualWallResult.Created)?.wall
+    }
+
+    /** Lebar perkiraan dinding satu ketukan. */
+    const val ONE_TAP_WIDTH_M = 3.0f
+
+    /** Titik lantai lebih dekat dari ini secara horizontal dianggap tepat di bawah ponsel. */
+    const val MIN_VIEW_DISTANCE_M = 0.2f
+
     /** Kuaternion (x, y, z, w) untuk rotasi murni sebesar [yawRad] pada sumbu Y. */
     fun yawQuaternion(yawRad: Float): FloatArray {
         val half = yawRad / 2f

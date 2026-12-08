@@ -69,9 +69,16 @@ class ARSurfaceStatusTest {
 
     @Test
     fun `manual wall shows its width in Cat mode`() {
-        val session = tracking.copy(manualWallStep = ManualWallStep.DONE, manualWallWidthM = 2.4f)
+        val session = tracking.copy(
+            manualWallStep = ManualWallStep.DONE,
+            manualWallWidthM = 2.4f,
+            manualWallMeasured = true,
+        )
         assertEquals("Dinding manual • lebar 2,40 m", arDetectionText(session, ARMode.CAT))
         assertTrue(arDetectionLive(session))
+        // Dinding satu ketukan: lebarnya perkiraan, bukan hasil ukur.
+        val oneTap = session.copy(manualWallWidthM = 3f, manualWallMeasured = false)
+        assertEquals("Dinding manual • perkiraan 3,00 m", arDetectionText(oneTap, ARMode.CAT))
     }
 
     @Test

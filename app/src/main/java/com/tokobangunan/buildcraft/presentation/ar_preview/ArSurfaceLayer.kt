@@ -26,7 +26,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -84,7 +83,6 @@ import io.github.sceneview.rememberEngine
 import io.github.sceneview.rememberMaterialLoader
 import io.github.sceneview.rememberOnGestureListener
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
 
@@ -101,11 +99,10 @@ private const val IN_VIEW_STABLE_SAMPLES = 3
 private const val MAX_TAP_DISTANCE_M = 8f
 
 /**
- * Titik dari sinar kamera boleh berada sejauh ini di luar persegi batas plane lantai. Cukup untuk
- * celah antara tepi poligon lantai dan kaki dinding, tetapi menolak ketukan pada badan dinding
- * (sinarnya baru menyentuh bidang lantai jauh di belakang dinding).
+ * Mode Cat menawarkan dinding manual setelah pelacakan berjalan selama ini tanpa dinding terdeteksi.
+ * Dinding putih polos tidak akan pernah terdeteksi, jadi pengguna tidak perlu menunggu lama.
  */
-private const val FLOOR_EDGE_MARGIN_M = 0.75f
+private const val WALL_HINT_DELAY_MS = 3_000L
 
 /** Bidang potong proyeksi kamera; hanya rasio x/y matriksnya yang dipakai untuk arah sinar. */
 private const val PROJECTION_NEAR_M = 0.1f
@@ -221,7 +218,12 @@ private fun ArCoreScene(
         }
         when (step) {
             ManualWallStep.PICK_SECOND -> haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
-            ManualWallStep.DONE -> haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+            ManualWallStep.DONE -> {
+                // Dinding jadi (satu atau dua ketukan): penanda titik tidak diperlukan lagi.
+                firstPoint?.detachQuietly()
+                firstPoint = null
+                haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+            }
             ManualWallStep.OFF, ManualWallStep.PICK_FIRST -> Unit
         }
     }
@@ -270,13 +272,32 @@ private fun ArCoreScene(
                 isTracking = tracking
 
                 frameLoop.takeTap()?.let { tap ->
-                    val currentStep = viewModel.uiState.value.arSession.manualWallStep
-                    when (val outcome = resolveManualWallTap(frame, arSession, tap, viewSize, currentStep, firstPoint)) {
+                    val current = viewModel.uiState.value
+                    var currentStep = current.arSession.manualWallStep
+                    // Mode Cat tanpa dinding: ketukan di layar langsung memasang dinding (tanpa tombol dulu).
+                    if (mode == ARMode.CAT && currentStep == ManualWallStep.OFF && !current.arSession.wallFound) {
+                        viewModel.startManualWall()
+                        currentStep = ManualWallStep.PICK_FIRST
+                    }
+                    val outcome = resolveManualWallTap(
+                        frame = frame,
+                        session = arSession,
+                        tap = tap,
+                        viewSize = viewSize,
+                        phoneHeightM = current.cameraHeightM.toFloat(),
+                        step = currentStep,
+                        firstPoint = firstPoint,
+                    )
+                    when (outcome) {
                         null -> Unit
                         is TapOutcome.FirstPoint -> {
                             firstPoint?.detachQuietly()
+                            wallAnchor?.detachQuietly()
                             firstPoint = outcome.anchor
-                            viewModel.onManualWallFirstPoint()
+                            // Dinding satu ketukan langsung tampil, menghadap ponsel.
+                            wallAnchor = outcome.wallAnchor
+                            manualWall = outcome.wall
+                            viewModel.onManualWallFirstPoint(outcome.wall?.widthM)
                         }
                         is TapOutcome.WallCreated -> {
                             firstPoint?.detachQuietly()
@@ -355,12 +376,11 @@ private fun ArCoreScene(
             trackingFailureReason = trackingFailure,
             surface = if (needsWall) PlacementSurface.WALL else PlacementSurface.SURFACE,
         )
-        // SceneView menandai pemindaian yang berlarut (scanLingering, ±8 detik tanpa hasil). Untuk
-        // dinding, penyebabnya hampir selalu dinding polos tanpa tekstur yang tidak bisa dikenali
-        // ARCore. Dicatat sekali per sesi agar layar menawarkan dinding manual.
-        if (needsWall && !session.wallScanStalled) {
-            LaunchedEffect(guidance) {
-                snapshotFlow { guidance.scanLingering }.first { it }
+        // Dinding putih polos tidak bisa dikenali ARCore. Begitu pelacakan berjalan beberapa detik tanpa
+        // dinding, layar menawarkan dinding satu ketukan (tidak perlu lantai). Dicatat sekali per sesi.
+        if (needsWall && isTracking && !session.wallScanStalled) {
+            LaunchedEffect(Unit) {
+                delay(WALL_HINT_DELAY_MS)
                 viewModel.onWallScanStalled()
             }
         }
@@ -415,7 +435,8 @@ private class ArFrameLoop {
 }
 
 private sealed interface TapOutcome {
-    data class FirstPoint(val anchor: Anchor) : TapOutcome
+    /** [wallAnchor] & [wall]: dinding satu ketukan sementara; null bila arah pandang tak bisa ditentukan. */
+    data class FirstPoint(val anchor: Anchor, val wallAnchor: Anchor?, val wall: ManualWall?) : TapOutcome
     data class WallCreated(val anchor: Anchor, val wall: ManualWall) : TapOutcome
     data class Rejected(val issue: ManualWallIssue) : TapOutcome
 }
@@ -426,6 +447,7 @@ private fun resolveManualWallTap(
     session: Session,
     tap: Offset,
     viewSize: IntSize,
+    phoneHeightM: Float,
     step: ManualWallStep,
     firstPoint: Anchor?,
 ): TapOutcome? {
@@ -433,7 +455,7 @@ private fun resolveManualWallTap(
     if (frame.camera.trackingState != TrackingState.TRACKING) {
         return TapOutcome.Rejected(ManualWallIssue.TRACKING_LOST)
     }
-    val point = floorPointAt(frame, session, tap, viewSize)
+    val point = floorPointAt(frame, session, tap, viewSize, phoneHeightM)
         ?: return TapOutcome.Rejected(ManualWallIssue.NO_FLOOR_AT_TAP)
 
     // Titik pertama (atau titik pertama sebelumnya hilang dari pelacakan): simpan sebagai anchor.
@@ -442,7 +464,15 @@ private fun resolveManualWallTap(
     }
     if (start == null) {
         val anchor = point.anchorAt(point.pose) ?: return TapOutcome.Rejected(ManualWallIssue.TRACKING_LOST)
-        return TapOutcome.FirstPoint(anchor)
+        // Dinding polos tidak terdeteksi ARCore, tetapi lantainya terdeteksi: satu titik di kaki dinding
+        // + arah pandang ponsel sudah cukup untuk memasang dinding yang menghadap pengguna.
+        val viewer = frame.camera.pose
+        val p = point.pose
+        val wall = ManualWallGeometry.facingViewer(p.tx(), p.ty(), p.tz(), viewer.tx(), viewer.tz())
+        val wallAnchor = wall?.let {
+            point.anchorAt(Pose(floatArrayOf(it.centerX, it.centerY, it.centerZ), it.rotationQuaternion()))
+        }
+        return TapOutcome.FirstPoint(anchor, wallAnchor, wall.takeIf { wallAnchor != null })
     }
 
     val a = start.pose
@@ -460,18 +490,29 @@ private fun resolveManualWallTap(
     }
 }
 
-/** Titik di bidang lantai beserta plane lantainya, tempat anchor ditempelkan. */
-private class FloorPoint(val plane: Plane, val pose: Pose) {
-    fun anchorAt(anchorPose: Pose): Anchor? = runCatching { plane.createAnchor(anchorPose) }.getOrNull()
+/**
+ * Titik di bidang lantai. Anchor menempel pada [plane] lantai bila ada (ikut terkoreksi saat ARCore
+ * memperbaiki plane); tanpa lantai terdeteksi, anchor dunia biasa dari [session].
+ */
+private class FloorPoint(val plane: Plane?, val pose: Pose, private val session: Session) {
+    fun anchorAt(anchorPose: Pose): Anchor? = runCatching {
+        plane?.createAnchor(anchorPose) ?: session.createAnchor(anchorPose)
+    }.getOrNull()
 }
 
 /**
- * Titik lantai di bawah ketukan. Hit test ARCore lebih dulu; bila luput (kaki dinding sering
- * di luar poligon lantai), sinar kamera dipotongkan dengan bidang lantai.
+ * Titik lantai di bawah ketukan. Hit test ARCore lebih dulu; bila luput (kaki dinding sering di luar
+ * poligon lantai, atau lantai belum terdeteksi), sinar kamera dipotongkan dengan bidang lantai.
  */
-private fun floorPointAt(frame: Frame, session: Session, tap: Offset, viewSize: IntSize): FloorPoint? =
-    floorHitAt(frame, tap)?.let { FloorPoint(it.trackable as Plane, it.hitPose) }
-        ?: floorRayPoint(frame, session, tap, viewSize)
+private fun floorPointAt(
+    frame: Frame,
+    session: Session,
+    tap: Offset,
+    viewSize: IntSize,
+    phoneHeightM: Float,
+): FloorPoint? =
+    floorHitAt(frame, tap)?.let { FloorPoint(it.trackable as Plane, it.hitPose, session) }
+        ?: floorRayPoint(frame, session, tap, viewSize, phoneHeightM)
 
 /**
  * Hit test ke plane lantai. Titik di dalam poligon lantai diutamakan; garis pertemuan dengan
@@ -490,11 +531,18 @@ private fun floorHitAt(frame: Frame, tap: Offset): HitResult? {
 }
 
 /**
- * Perpotongan sinar kamera melalui [tap] dengan bidang lantai: plane menghadap atas terendah yang
- * cukup besar (meja dan kasur selalu lebih tinggi dari lantai). Titiknya harus masih dekat batas
- * plane itu ([FLOOR_EDGE_MARGIN_M]); ketukan pada badan dinding ditolak.
+ * Perpotongan sinar kamera melalui [tap] dengan bidang lantai. Tinggi lantai diambil dari plane
+ * menghadap atas terendah yang cukup besar (meja dan kasur selalu lebih tinggi dari lantai). Bila
+ * belum ada lantai terdeteksi, lantai dianggap [phoneHeightM] di bawah ponsel (pengaturan "Tinggi HP"),
+ * sehingga dinding bisa dipasang tanpa memindai lantai dulu.
  */
-private fun floorRayPoint(frame: Frame, session: Session, tap: Offset, viewSize: IntSize): FloorPoint? {
+private fun floorRayPoint(
+    frame: Frame,
+    session: Session,
+    tap: Offset,
+    viewSize: IntSize,
+    phoneHeightM: Float,
+): FloorPoint? {
     val floor = session.getAllTrackables(Plane::class.java)
         .filter {
             it.type == Plane.Type.HORIZONTAL_UPWARD_FACING &&
@@ -503,24 +551,20 @@ private fun floorRayPoint(frame: Frame, session: Session, tap: Offset, viewSize:
                 ArSurfaceClassifier.isLargeEnough(PlaneSample(SurfaceType.LANTAI, it.extentX, it.extentZ))
         }
         .minByOrNull { it.centerPose.ty() }
-        ?: return null
     val ndc = FloorRay.toNdc(tap.x, tap.y, viewSize.width, viewSize.height) ?: return null
     val projection = FloatArray(16)
     frame.camera.getProjectionMatrix(projection, 0, PROJECTION_NEAR_M, PROJECTION_FAR_M)
     val localDirection = FloorRay.cameraDirection(ndc[0], ndc[1], projection) ?: return null
     // Pose kamera berorientasi layar adalah pasangan matriks proyeksi di atas (ruang view yang sama).
     val cameraPose = frame.camera.displayOrientedPose
+    val floorY = floor?.centerPose?.ty() ?: (cameraPose.ty() - phoneHeightM)
     val point = FloorRay.intersectHorizontal(
         origin = floatArrayOf(cameraPose.tx(), cameraPose.ty(), cameraPose.tz()),
         direction = cameraPose.rotateVector(localDirection),
-        planeY = floor.centerPose.ty(),
+        planeY = floorY,
         maxDistanceM = MAX_TAP_DISTANCE_M,
     ) ?: return null
-    val local = floor.centerPose.inverse().transformPoint(point)
-    if (!FloorRay.isNearExtents(local[0], local[2], floor.extentX, floor.extentZ, FLOOR_EDGE_MARGIN_M)) {
-        return null
-    }
-    return FloorPoint(floor, Pose.makeTranslation(point[0], point[1], point[2]))
+    return FloorPoint(floor, Pose.makeTranslation(point[0], point[1], point[2]), session)
 }
 
 /** Permukaan (dinding/lantai) yang ada tepat di tengah layar, atau null. */

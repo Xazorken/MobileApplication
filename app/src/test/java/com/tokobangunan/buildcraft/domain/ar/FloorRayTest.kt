@@ -1,9 +1,7 @@
 package com.tokobangunan.buildcraft.domain.ar
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.tan
 
@@ -123,15 +121,18 @@ class FloorRayTest {
     }
 
     @Test
-    fun `points just past the floor edge are accepted, far ones are not`() {
-        // Lantai terdeteksi 2 m × 1 m; tepi X di ±1 m, tepi Z di ±0,5 m.
-        assertTrue(FloorRay.isNearExtents(0.9f, 0.4f, 2f, 1f, 0.75f))
-        // Kaki dinding 60 cm di luar tepi poligon lantai: masih diterima.
-        assertTrue(FloorRay.isNearExtents(0.3f, -1.1f, 2f, 1f, 0.75f))
-        assertTrue(FloorRay.isNearExtents(-1.75f, 0f, 2f, 1f, 0.75f))
-        // Ketukan di badan dinding → sinar menyentuh bidang lantai jauh di belakangnya: ditolak.
-        assertFalse(FloorRay.isNearExtents(0f, 1.4f, 2f, 1f, 0.75f))
-        assertFalse(FloorRay.isNearExtents(-1.8f, 0f, 2f, 1f, 0.75f))
+    fun `virtual floor from phone height places the wall foot without a detected floor`() {
+        // Ponsel 1,4 m di atas lantai (y = 0 di posisi ponsel), menunduk 35° ke kaki dinding di depan.
+        val down = Math.toRadians(35.0)
+        val hit = FloorRay.intersectHorizontal(
+            origin = floatArrayOf(0f, 0f, 0f),
+            direction = floatArrayOf(0f, -kotlin.math.sin(down).toFloat(), -kotlin.math.cos(down).toFloat()),
+            planeY = 0f - 1.4f,
+            maxDistanceM = 8f,
+        )!!
+        // Jarak horizontal = 1,4 / tan 35° ≈ 2,0 m.
+        assertEquals(2.0f, -hit[2], 0.01f)
+        assertEquals(-1.4f, hit[1], eps)
     }
 
     @Test

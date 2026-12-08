@@ -100,7 +100,8 @@ internal fun fallbackNotice(reason: ArFallbackReason): ArNotice? = when (reason)
 /** Pemindaian dinding berlarut tanpa hasil; dinding polos sering tidak bisa dikenali ARCore. */
 internal val WallNotFoundNotice = ArNotice(
     title = "Dinding belum terdeteksi",
-    body = "Dinding polos memang sulit dikenali ARCore. Tandai sendiri dengan dua ketukan di kaki dinding.",
+    body = "Dinding putih polos tidak bisa dikenali kamera, dan lantai tidak perlu dipindai. Ketuk sekali " +
+        "di kaki dinding, dinding langsung terpasang.",
     primary = "Dinding manual",
     secondary = "Nanti",
 )
@@ -173,30 +174,44 @@ private fun ArTextAction(label: String, onClick: () -> Unit, emphasized: Boolean
 internal fun ManualWallGuide(
     step: ManualWallStep,
     issue: ManualWallIssue?,
+    canFinish: Boolean,
+    onFinish: () -> Unit,
     onCancel: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val notice = if (step == ManualWallStep.PICK_SECOND) {
-        ArNotice(
+    val notice = when {
+        step == ManualWallStep.PICK_SECOND && canFinish -> ArNotice(
+            title = "Dinding terpasang • perkiraan 3 m",
+            body = "Dinding dipasang menghadap Anda. Ketuk Selesai, atau ketuk ujung lain dinding " +
+                "di kaki dinding untuk lebar dan arah yang tepat.",
+            primary = "Selesai",
+            secondary = "Batal",
+        )
+        step == ManualWallStep.PICK_SECOND -> ArNotice(
             title = "Dinding manual • titik 2 dari 2",
             body = "Ketuk ujung lain dinding, masih di garis pertemuan lantai dan dinding.",
             secondary = "Batal",
         )
-    } else {
-        ArNotice(
-            title = "Dinding manual • titik 1 dari 2",
-            body = "Ketuk tepat di kaki dinding (garis pertemuan lantai dan dinding). Lantai di " +
-                "dekatnya harus sudah bertitik putih.",
+        else -> ArNotice(
+            title = "Dinding manual",
+            body = "Ketuk sekali tepat di kaki dinding (garis pertemuan lantai dan dinding). Bila lantai " +
+                "belum bertitik putih, jarak dihitung dari Tinggi HP di tombol samping.",
             secondary = "Batal",
         )
     }
-    ArNoticeCard(notice = notice, modifier = modifier, highlight = issue?.message(), onSecondary = onCancel)
+    ArNoticeCard(
+        notice = notice,
+        modifier = modifier,
+        highlight = issue?.message(),
+        onPrimary = onFinish,
+        onSecondary = onCancel,
+    )
 }
 
 private fun ManualWallIssue.message(): String = when (this) {
     ManualWallIssue.NO_FLOOR_AT_TAP ->
-        "Titik itu tidak di lantai yang terdeteksi. Ketuk tepat di kaki dinding; bila lantai di " +
-            "dekatnya belum bertitik putih, arahkan kamera ke lantai dulu."
+        "Ketukan terlalu tinggi atau terlalu jauh (maks. 8 m). Ketuk tepat di kaki dinding, di garis " +
+            "pertemuan lantai dan dinding."
     ManualWallIssue.TOO_SHORT -> "Kedua titik terlalu dekat (minimal 30 cm). Ketuk ujung dinding yang lain."
     ManualWallIssue.TOO_WIDE -> "Jarak kedua titik lebih dari 15 m. Ketuk ulang titik kedua."
     ManualWallIssue.TRACKING_LOST -> "Pelacakan belum stabil. Gerakkan ponsel perlahan, lalu ketuk lagi."

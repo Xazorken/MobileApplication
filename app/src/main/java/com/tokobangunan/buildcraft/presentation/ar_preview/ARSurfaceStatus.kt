@@ -40,8 +40,10 @@ internal fun arDetectionText(session: ArSessionState, mode: ARMode, roomName: St
     val surfaces = session.surfaces
     val status = when {
         !session.isTracking -> "Menyiapkan pelacakan AR…"
-        mode == ARMode.CAT && session.manualWallStep == ManualWallStep.DONE ->
-            "Dinding manual • lebar ${formatMeters(session.manualWallWidthM ?: 0f)}"
+        mode == ARMode.CAT && session.manualWallStep == ManualWallStep.DONE -> {
+            val width = formatMeters(session.manualWallWidthM ?: 0f)
+            if (session.manualWallMeasured) "Dinding manual • lebar $width" else "Dinding manual • perkiraan $width"
+        }
         surfaces.inView != null -> surfaceLabel(surfaces.inView)
         surfaces.hasWall && surfaces.hasFloor -> "Dinding & lantai terdeteksi"
         surfaces.hasWall -> surfaceLabel(SurfaceType.DINDING)

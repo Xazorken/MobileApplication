@@ -549,6 +549,7 @@ class ARVisualizerViewModel(
             wallScanStalled = false,
             manualWallStep = ManualWallStep.OFF,
             manualWallWidthM = null,
+            manualWallMeasured = false,
             manualWallIssue = null,
         )
     }
@@ -569,20 +570,50 @@ class ARVisualizerViewModel(
     fun onWallScanStalled() = updateArSession { if (it.wallFound) it else it.copy(wallScanStalled = true) }
 
     fun startManualWall() = updateArSession {
-        it.copy(manualWallStep = ManualWallStep.PICK_FIRST, manualWallWidthM = null, manualWallIssue = null)
+        it.copy(
+            manualWallStep = ManualWallStep.PICK_FIRST,
+            manualWallWidthM = null,
+            manualWallMeasured = false,
+            manualWallIssue = null,
+        )
     }
 
-    fun onManualWallFirstPoint() = updateArSession {
-        it.copy(manualWallStep = ManualWallStep.PICK_SECOND, manualWallIssue = null)
+    /** Titik pertama dipasang; [provisionalWidthM] = lebar dinding satu ketukan yang sudah tampil. */
+    fun onManualWallFirstPoint(provisionalWidthM: Float? = null) = updateArSession {
+        it.copy(
+            manualWallStep = ManualWallStep.PICK_SECOND,
+            manualWallWidthM = provisionalWidthM,
+            manualWallMeasured = false,
+            manualWallIssue = null,
+        )
+    }
+
+    /** "Selesai" setelah satu ketukan: dinding perkiraan yang sudah tampil dipakai apa adanya. */
+    fun finishManualWall() = updateArSession {
+        if (it.manualWallStep == ManualWallStep.PICK_SECOND && it.manualWallWidthM != null) {
+            it.copy(manualWallStep = ManualWallStep.DONE, manualWallMeasured = false, manualWallIssue = null)
+        } else {
+            it
+        }
     }
 
     fun onManualWallCreated(widthM: Float) = updateArSession {
-        it.copy(manualWallStep = ManualWallStep.DONE, manualWallWidthM = widthM, manualWallIssue = null)
+        it.copy(
+            manualWallStep = ManualWallStep.DONE,
+            manualWallWidthM = widthM,
+            manualWallMeasured = true,
+            manualWallIssue = null,
+        )
     }
 
     fun onManualWallIssue(issue: ManualWallIssue) = updateArSession { it.copy(manualWallIssue = issue) }
 
     fun cancelManualWall() = updateArSession {
-        it.copy(manualWallStep = ManualWallStep.OFF, manualWallWidthM = null, manualWallIssue = null)
+        it.copy(
+            manualWallStep = ManualWallStep.OFF,
+            manualWallWidthM = null,
+            manualWallMeasured = false,
+            manualWallIssue = null,
+        )
     }
 }

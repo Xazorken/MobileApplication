@@ -44,6 +44,7 @@ import com.tokobangunan.buildcraft.presentation.ar_preview.components.ARSideTool
 import com.tokobangunan.buildcraft.presentation.ar_preview.components.ARTilePanel
 import com.tokobangunan.buildcraft.presentation.ar_preview.components.ARTopBar
 import com.tokobangunan.buildcraft.presentation.ar_preview.components.ArCoreIntroNotice
+import com.tokobangunan.buildcraft.presentation.ar_preview.components.CameraHeightButton
 import com.tokobangunan.buildcraft.presentation.ar_preview.components.WallNotFoundNotice
 import com.tokobangunan.buildcraft.presentation.ar_preview.components.ArEngineSwitch
 import com.tokobangunan.buildcraft.presentation.ar_preview.components.ArModeSuggestionRow
@@ -209,6 +210,8 @@ fun ARVisualizerScreen(
                 arCore && mode == ARMode.CAT && session.manualWallStep.isPicking -> ManualWallGuide(
                     step = session.manualWallStep,
                     issue = session.manualWallIssue,
+                    canFinish = session.manualWallWidthM != null,
+                    onFinish = viewModel::finishManualWall,
                     onCancel = viewModel::cancelManualWall,
                 )
                 fallback != null -> ArNoticeCard(
@@ -364,6 +367,11 @@ private fun BoxScope.MaterialModeOverlay(
                         step = state.arSession.manualWallStep,
                         onStart = viewModel::startManualWall,
                         onRemove = viewModel::cancelManualWall,
+                    )
+                    // Tanpa lantai terdeteksi, kaki dinding dihitung dari tinggi HP ini.
+                    CameraHeightButton(
+                        cameraHeightM = state.cameraHeightM,
+                        onClick = viewModel::cycleCameraHeight,
                     )
                 }
                 EngineSwitch(state, viewModel)

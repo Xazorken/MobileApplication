@@ -67,5 +67,7 @@ data class ArSessionState(
     val wallScanStalled: Boolean = false,
     val manualWallStep: ManualWallStep = ManualWallStep.OFF,
     val manualWallWidthM: Float? = null,
+    /** true = lebar diukur dari dua ketukan; false = perkiraan dinding satu ketukan. */
+    val manualWallMeasured: Boolean = false,
     val manualWallIssue: ManualWallIssue? = null,
 )

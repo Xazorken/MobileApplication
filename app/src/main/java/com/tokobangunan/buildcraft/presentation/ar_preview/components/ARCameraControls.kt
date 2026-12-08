@@ -242,21 +242,31 @@ internal fun ARSideTools(
             style = if (planeLocked) IconButtonStyle.Light else IconButtonStyle.Glass,
             size = 40.dp
         )
-        val heightLabel = String.format(java.util.Locale("id", "ID"), "%.1f m", cameraHeightM)
-        Box(
-            modifier = Modifier
-                .minimumInteractiveComponentSize()
-                .size(40.dp)
-                .clip(CircleShape)
-                .background(GlassFill)
-                .clickable(onClick = onCycleCameraHeight)
-                .semantics { contentDescription = "Tinggi HP $heightLabel, ketuk untuk mengganti" },
-            contentAlignment = Alignment.Center
-        ) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Icon(AppIcons.Ruler, contentDescription = null, tint = TextOnDark, modifier = Modifier.size(12.dp))
-                Text(heightLabel, style = AppText.Caption.copy(fontSize = AppText.Caption.fontSize * 0.82f), color = TextOnDark)
-            }
+        CameraHeightButton(cameraHeightM = cameraHeightM, onClick = onCycleCameraHeight)
+    }
+}
+
+/** Tinggi ponsel dari lantai (1,4 → 1,6 → 1,0 m); dipakai penggaris klasik dan dinding AR tanpa lantai. */
+@Composable
+internal fun CameraHeightButton(
+    cameraHeightM: Double,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val heightLabel = String.format(java.util.Locale("id", "ID"), "%.1f m", cameraHeightM)
+    Box(
+        modifier = modifier
+            .minimumInteractiveComponentSize()
+            .size(40.dp)
+            .clip(CircleShape)
+            .background(GlassFill)
+            .clickable(onClick = onClick)
+            .semantics { contentDescription = "Tinggi HP $heightLabel, ketuk untuk mengganti" },
+        contentAlignment = Alignment.Center
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Icon(AppIcons.Ruler, contentDescription = null, tint = TextOnDark, modifier = Modifier.size(12.dp))
+            Text(heightLabel, style = AppText.Caption.copy(fontSize = AppText.Caption.fontSize * 0.82f), color = TextOnDark)
         }
     }
 }

@@ -67,14 +67,6 @@ object FloorRay {
         return floatArrayOf(origin[0] + dx * distance, planeY, origin[2] + dz * distance)
     }
 
-    /**
-     * Titik dalam koordinat lokal plane (sumbu X & Z sebidang lantai) berada di dalam persegi
-     * batas plane ([extentXM] × [extentZM], berpusat di pusat plane) yang diperlebar [marginM]
-     * di setiap sisi.
-     */
-    fun isNearExtents(localX: Float, localZ: Float, extentXM: Float, extentZM: Float, marginM: Float): Boolean =
-        abs(localX) <= extentXM / 2f + marginM && abs(localZ) <= extentZM / 2f + marginM
-
     private const val EPSILON = 1e-6f
 
     /** Sinar harus menurun minimal ±0,6° agar titiknya tidak meloncat jauh karena getaran kecil. */

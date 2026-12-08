@@ -86,6 +86,33 @@ class ManualWallGeometryTest {
     }
 
     @Test
+    fun `one-tap wall stands on the tapped point and faces the viewer`() {
+        // Ponsel di (1, _, 1), kaki dinding diketuk 2 m di depannya (arah −Z).
+        val wall = ManualWallGeometry.facingViewer(1f, -1.3f, -1f, viewerX = 1f, viewerZ = 1f)!!
+        assertEquals(1f, wall.centerX, eps)
+        assertEquals(-1.3f, wall.centerY, eps)
+        assertEquals(-1f, wall.centerZ, eps)
+        assertEquals(ManualWallGeometry.ONE_TAP_WIDTH_M, wall.widthM, eps)
+        // Sumbu X lokal (sepanjang dinding) tegak lurus garis pandang (0, 0, −2) → sejajar sumbu X dunia.
+        val along = rotate(wall.rotationQuaternion(), floatArrayOf(1f, 0f, 0f))
+        assertEquals(1f, kotlin.math.abs(along[0]), eps)
+        assertEquals(0f, along[2], eps)
+    }
+
+    @Test
+    fun `one-tap wall is perpendicular to an oblique line of sight`() {
+        val wall = ManualWallGeometry.facingViewer(3f, 0f, 4f, viewerX = 0f, viewerZ = 0f)!!
+        val along = rotate(wall.rotationQuaternion(), floatArrayOf(1f, 0f, 0f))
+        // Garis pandang (3, 4)/5; hasil kali titik dengan arah dinding harus nol.
+        assertEquals(0f, along[0] * 0.6f + along[2] * 0.8f, eps)
+    }
+
+    @Test
+    fun `one-tap wall needs a point that is not right under the phone`() {
+        assertEquals(null, ManualWallGeometry.facingViewer(0.1f, 0f, 0.1f, viewerX = 0f, viewerZ = 0f))
+    }
+
+    @Test
     fun `height difference between floor points does not change the width`() {
         val wall = created(ManualWallGeometry.fromFloorPoints(0f, 0f, 0f, 2f, 0.5f, 0f))
         assertEquals(2f, wall.widthM, eps)
