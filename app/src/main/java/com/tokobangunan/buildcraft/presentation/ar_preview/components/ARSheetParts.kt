@@ -1,5 +1,7 @@
 package com.tokobangunan.buildcraft.presentation.ar_preview.components
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -89,7 +91,16 @@ internal fun ARBottomSheet(
             )
         }
         header()
-        if (expanded) content()
+        if (expanded) {
+            // Kontrol AR (cat/keramik) bisa membuat isi lebih tinggi dari layar → bisa digulir.
+            Column(
+                modifier = Modifier
+                    .heightIn(max = 460.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+                content = content
+            )
+        }
     }
 }
 

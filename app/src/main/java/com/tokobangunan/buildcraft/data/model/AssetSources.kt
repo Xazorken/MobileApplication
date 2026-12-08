@@ -7,13 +7,16 @@ package com.tokobangunan.buildcraft.data.model
 object AssetSources {
     const val ABO = "ABO"
     const val IKEA_3D_ASSEMBLY = "IKEA_3D_ASSEMBLY"
+    const val JOTUN_COLOUR_DATA = "JOTUN_COLOUR_DATA"
+    const val ROMAN_PRODUCT_DATA = "ROMAN_PRODUCT_DATA"
 
     data class Info(
         val key: String,
         val name: String,
         val url: String,
         val license: String,
-        val licenseUrl: String,
+        /** null = bukan lisensi terbuka (data resmi produsen), tidak ada teks lisensi untuk ditautkan. */
+        val licenseUrl: String?,
         /** Kredit yang diwajibkan pemberi lisensi, dikutip apa adanya. */
         val requiredCredit: String,
         /** Perubahan yang dilakukan aplikasi ini terhadap aset asli. */
@@ -57,7 +60,43 @@ object AssetSources {
         nonCommercial = true,
     )
 
-    val all: List<Info> = listOf(aboInfo, ikeaInfo)
+    /** Data warna cat (bukan aset grafis): kode, nama, dan hex dari halaman warna resmi Jotun Indonesia. */
+    val jotunInfo = Info(
+        key = JOTUN_COLOUR_DATA,
+        name = "Kartu warna & data produk Jotun Indonesia",
+        url = "https://www.jotun.com/id-id/decorative/colours/interior",
+        license = "Data resmi produsen (bukan lisensi terbuka)",
+        licenseUrl = null,
+        requiredCredit = "Kode, nama, dan nilai hex warna; daya sebar dan hasil akhir Majestic True Beauty " +
+            "Matt/Sheen: Jotun Indonesia (jotun.com/id-id), dicatat manual dari halaman resmi.",
+        modifications = "Tidak ada; nilai hex dipakai apa adanya. Tampilan di AR diberi pencahayaan " +
+            "ruangan (Light Estimation) sehingga tampak berbeda dari hex.",
+        notes = "Warna di layar adalah perkiraan; cek kartu warna fisik di toko. Ukuran kaleng dan harga " +
+            "tidak ada di halaman resmi → PERLU DIVERIFIKASI. Jotun & Majestic adalah merek milik Jotun.",
+        nonCommercial = false,
+    )
+
+    /**
+     * Data spesifikasi keramik Roman. Foto/tekstur produk Roman TIDAK dibundel (belum ada izin), jadi
+     * keramik di AR memakai isian ilustrasi buatan aplikasi.
+     */
+    val romanInfo = Info(
+        key = ROMAN_PRODUCT_DATA,
+        name = "Data produk Roman (RomanGranit & Roman Classic)",
+        url = "https://roman.co.id/en/products",
+        license = "Data resmi produsen (bukan lisensi terbuka)",
+        licenseUrl = null,
+        requiredCredit = "Kode produk, ukuran, permukaan, motif, warna, PEI dan ketahanan selip: " +
+            "PT Satya Langgeng Sentosa / Roman (roman.co.id), dicatat manual dari halaman produk resmi.",
+        modifications = "Tidak ada foto atau tekstur Roman yang dipakai. Keramik di AR digambar sebagai " +
+            "ilustrasi warna polos + nat — bukan produk asli.",
+        notes = "Isi per dus (keping & m²) dan harga tidak tercantum di halaman produk → PERLU DIVERIFIKASI. " +
+            "Tekstur asli hanya boleh dipakai dengan izin merek/toko atau dari foto sampel milik sendiri " +
+            "(lihat tools/asset-pipeline/textures).",
+        nonCommercial = false,
+    )
+
+    val all: List<Info> = listOf(aboInfo, ikeaInfo, jotunInfo, romanInfo)
 
     fun byKey(key: String?): Info? = all.find { it.key == key }
 }

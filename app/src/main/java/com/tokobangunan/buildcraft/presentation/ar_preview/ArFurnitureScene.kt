@@ -338,7 +338,7 @@ private fun facingCamera(normal: FloatArray, point: FloatArray, camera: Pose): F
 }
 
 /** Sinar dari kamera melalui titik layar [tap], dalam koordinat dunia: (asal, arah). */
-private fun cameraRay(frame: Frame, tap: Offset, viewSize: IntSize): Pair<FloatArray, FloatArray>? {
+internal fun cameraRay(frame: Frame, tap: Offset, viewSize: IntSize): Pair<FloatArray, FloatArray>? {
     val ndc = FloorRay.toNdc(tap.x, tap.y, viewSize.width, viewSize.height) ?: return null
     val projection = FloatArray(16)
     frame.camera.getProjectionMatrix(projection, 0, PROJECTION_NEAR_M, PROJECTION_FAR_M)

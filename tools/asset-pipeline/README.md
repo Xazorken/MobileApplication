@@ -40,3 +40,20 @@ npm run validate
 Hasil saat ini (8 Des 2026): 21 model, total ±20,6 MB, selisih bbox vs dimensi resmi ≤ 1,8%
 kecuali ketebalan bingkai Boho (2,8 vs 2,9 cm). Unit test `SeedDataAssetsTest` memeriksa ulang
 ukuran file, pivot, dan bbox setiap build.
+
+## Tekstur keramik (Fase 5)
+
+Keramik di AR saat ini memakai **isian ilustrasi** (warna polos + nat) berlabel
+"Ilustrasi – bukan produk asli", karena foto produk Roman belum boleh dipakai tanpa izin.
+Tekstur asli hanya dari: (a) foto resmi dengan izin tertulis merek/toko, atau (b) foto sampel
+keping milik sendiri yang dikalibrasi. Jangan memakai tekstur generik/CC0 atau buatan AI sebagai
+"produk".
+
+```bash
+cd tools/asset-pipeline
+# Foto keping tegak lurus, cahaya rata, kartu abu-abu 18% di samping keping
+npm run texture -- foto-sampel.jpg GT609852FR --crop 410,220,1800,1800 --grey 40,60,200,200
+```
+
+Lalu isi `textureAsset = "textures/<SKU>.jpg"` di `SurfaceSeedData.kt`. `SurfaceSeedDataTest`
+memastikan file yang dirujuk benar-benar ada.

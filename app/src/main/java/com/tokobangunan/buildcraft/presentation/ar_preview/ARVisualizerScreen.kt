@@ -1,5 +1,11 @@
 package com.tokobangunan.buildcraft.presentation.ar_preview
 
+import kotlin.math.abs
+import com.tokobangunan.buildcraft.presentation.ar_preview.components.TileArControls
+import com.tokobangunan.buildcraft.presentation.ar_preview.components.PaintArControls
+import com.tokobangunan.buildcraft.domain.model.ManualWallStep
+import com.tokobangunan.buildcraft.domain.ar.SurfaceFinishMath
+import com.tokobangunan.buildcraft.domain.ar.ManualWallGeometry
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
@@ -92,6 +98,10 @@ fun ARVisualizerScreen(
     onOpenFurniture: (FurnitureItem) -> Unit,
     onAddToDesign: (product: Product, lengthM: Double, widthM: Double, wastePercent: Double) -> Unit,
     onTransferToEstimator: (Product, Double, Double) -> Unit,
+    /** Luas dari AR → Estimator: (produk, luas m², keterangan, cadangan % keramik / null cat). */
+    onTransferArArea: (Product, Double, String, Double?) -> Unit = { _, _, _, _ -> },
+    /** Simpan hasil AR ke Desain Ruangan: tiap (produk, luas m²), cadangan %, keterangan. */
+    onAddArDesign: (List<Pair<Product, Double>>, Double?, String) -> Unit = { _, _, _ -> },
 ) {
     val state by viewModel.uiState.collectAsState()
     val context = LocalContext.current
@@ -106,6 +116,8 @@ fun ARVisualizerScreen(
 
     // Perabot 3D yang ditaruh di ARSceneView: anchor & status model hidup selama layar ini terbuka.
     val furnitureScene = remember { FurnitureSceneController() }
+    // Cat dinding & keramik lantai di ARSceneView (Fase 4–5).
+    val surfaceFinish = remember { SurfaceFinishController() }
 
     // Skor perabot memakai cat & keramik terakhir yang dipilih → hitung ulang saat masuk mode Perabotan.
     LaunchedEffect(mode) {
@@ -147,7 +159,7 @@ fun ARVisualizerScreen(
 
     var sheetExpanded by rememberSaveable { mutableStateOf(true) }
     var showRooms by rememberSaveable { mutableStateOf(false) }
-    var tilePattern by rememberSaveable { mutableStateOf(TilePattern.LURUS) }
+    val tilePattern = surfaceFinish.tilePattern
     var isCoaching by remember { mutableStateOf(false) }
     var dismissedFallback by rememberSaveable { mutableStateOf<ArFallbackReason?>(null) }
     var arIntroDismissed by rememberSaveable { mutableStateOf(false) }
@@ -168,6 +180,8 @@ fun ARVisualizerScreen(
             mode = mode,
             chromePadding = chromePadding,
             furniture = furnitureScene,
+            surfaces = surfaceFinish,
+            paints = paints,
             onCoachingChanged = { isCoaching = it },
         )
 
@@ -272,7 +286,10 @@ fun ARVisualizerScreen(
                 paints = paints,
                 tiles = tiles,
                 tilePattern = tilePattern,
-                onTilePatternChange = { tilePattern = it },
+                onTilePatternChange = { surfaceFinish.tilePattern = it },
+                surfaceFinish = surfaceFinish,
+                onTransferArArea = onTransferArArea,
+                onAddArDesign = onAddArDesign,
                 sheetExpanded = sheetExpanded,
                 onToggleSheet = { sheetExpanded = !sheetExpanded },
                 onOpenCatalog = onOpenCatalog,
@@ -350,16 +367,44 @@ private fun BoxScope.MaterialModeOverlay(
     onTransferToEstimator: (Product, Double, Double) -> Unit,
     arCore: Boolean,
     onHeightChanged: (Int) -> Unit,
+    surfaceFinish: SurfaceFinishController,
+    onTransferArArea: (Product, Double, String, Double?) -> Unit,
+    onAddArDesign: (List<Pair<Product, Double>>, Double?, String) -> Unit,
 ) {
     val lengthM = state.measuredDistanceM?.takeIf { it > 0 } ?: DEFAULT_LENGTH_M
     val widthM = state.measuredWidthM?.takeIf { it > 0 } ?: DEFAULT_WIDTH_M
     val isMeasured = (state.measuredDistanceM ?: 0.0) > 0 && (state.measuredWidthM ?: 0.0) > 0
     val selected = state.selectedProduct?.takeIf { if (mode == ARMode.CAT) it.isPaint else it.isTile }
 
-    // Estimasi memakai MaterialEstimatorEngine yang sudah ada (tanpa mengubah logikanya).
-    val estimate = remember(selected, lengthM, widthM, tilePattern, mode) {
+    // Luas terukur ARCore: dinding yang dicat dengan warna terpilih / lantai yang dipasangi keramik.
+    val manualWallArea = if (state.arSession.manualWallStep == ManualWallStep.DONE) {
+        (state.arSession.manualWallWidthM ?: 0f) * ManualWallGeometry.DEFAULT_HEIGHT_M
+    } else 0f
+    val paintedAreas = if (arCore) surfaceFinish.paintedAreaByProduct(manualWallArea) else emptyMap()
+    val wallsForSelected = surfaceFinish.wallPaint.count { it.value == selected?.id }
+    val arArea: Double? = when {
+        !arCore || selected == null -> null
+        mode == ARMode.CAT -> paintedAreas[selected.id]?.toDouble()?.takeIf { it >= MIN_AR_AREA_M2 }
+        else -> surfaceFinish.floorAreaM2.toDouble().takeIf { surfaceFinish.tileAnchor != null && it >= MIN_AR_AREA_M2 }
+    }
+    val arAreaLabel = if (mode == ARMode.CAT) "$wallsForSelected dinding dicat di AR" else "lantai terdeteksi AR"
+    // Keramik persegi tidak bisa herringbone → kembali ke pola lurus.
+    LaunchedEffect(selected?.id, tilePattern) {
+        if (mode == ARMode.KERAMIK && tilePattern == TilePattern.HERRINGBONE && selected != null &&
+            !SurfaceFinishMath.supportsHerringbone(selected.tileDimensionWidthCm ?: 0, selected.tileDimensionLengthCm ?: 0)
+        ) onTilePatternChange(TilePattern.LURUS)
+    }
+
+    // Estimasi: luas AR bila ada (liter/keping dari data resmi), selain itu ukuran ruangan.
+    val estimate = remember(selected, lengthM, widthM, tilePattern, mode, arArea) {
         selected?.let {
-            if (mode == ARMode.CAT) {
+            if (arArea != null) {
+                if (mode == ARMode.CAT) {
+                    MaterialEstimatorEngine.calculatePaintForArea(it, arArea, areaSource = arAreaLabel)
+                } else {
+                    MaterialEstimatorEngine.calculateTileForArea(it, arArea, tilePattern.wastePercent, areaSource = arAreaLabel)
+                }
+            } else if (mode == ARMode.CAT) {
                 MaterialEstimatorEngine.calculatePaint(it, lengthM, widthM, DEFAULT_WALL_HEIGHT_M)
             } else {
                 MaterialEstimatorEngine.calculateTile(it, lengthM, widthM, wastePercentage = tilePattern.wastePercent)
@@ -381,8 +426,10 @@ private fun BoxScope.MaterialModeOverlay(
         ) {
             if (mode == ARMode.KERAMIK) {
                 GlassPill(
-                    text = "${state.tileWidthCm} × ${state.tileLengthCm} cm • Pola ${tilePattern.label.lowercase()} • " +
-                        "Nat ${state.groutWidthMm.toDouble().fmt1().removeSuffix(",0")} mm",
+                    text = "${selected?.tileSizeLabel ?: "${state.tileWidthCm}×${state.tileLengthCm}"} cm • " +
+                        "Pola ${tilePattern.label.lowercase()} • " +
+                        "Nat ${state.groutWidthMm.toDouble().fmt1().removeSuffix(",0")} mm" +
+                        if (selected != null && selected.textureAsset == null) " • tekstur ilustrasi" else "",
                     icon = AppIcons.Tiles,
                     modifier = Modifier.weight(1f, fill = false).padding(end = 8.dp)
                 )
@@ -432,15 +479,61 @@ private fun BoxScope.MaterialModeOverlay(
         }
         Spacer(Modifier.height(4.dp))
 
-        val openEstimator = { selected?.let { onTransferToEstimator(it, widthM, lengthM) } ?: Unit }
+        val waste = if (mode == ARMode.KERAMIK) tilePattern.wastePercent else null
+        val openEstimator = {
+            selected?.let { p ->
+                if (arArea != null) onTransferArArea(p, arArea, arAreaLabel, waste) else onTransferToEstimator(p, widthM, lengthM)
+            } ?: Unit
+        }
         val addToDesign = {
-            selected?.let { onAddToDesign(it, lengthM, widthM, tilePattern.wastePercent) } ?: Unit
+            selected?.let { p ->
+                when {
+                    arCore && mode == ARMode.CAT && paintedAreas.isNotEmpty() -> {
+                        // Semua dinding yang dicat (accent wall = warna berbeda) masuk sebagai baris terpisah.
+                        val lines = paintedAreas.mapNotNull { (id, area) ->
+                            paints.firstOrNull { it.id == id }?.let { it to area.toDouble() }
+                        }
+                        onAddArDesign(lines, null, "${surfaceFinish.wallPaint.size} dinding dicat di AR")
+                    }
+                    arArea != null -> onAddArDesign(listOf(p to arArea), waste, arAreaLabel)
+                    else -> onAddToDesign(p, lengthM, widthM, tilePattern.wastePercent)
+                }
+            } ?: Unit
         }
         if (mode == ARMode.CAT) {
+            val selectedWall = surfaceFinish.selectedWall
+            val selectedWallLabel = selectedWall?.let { key ->
+                val product = paints.firstOrNull { it.id == surfaceFinish.wallPaint[key] }
+                val area = if (key == MANUAL_WALL_KEY) manualWallArea else surfaceFinish.wallAreas[key] ?: 0f
+                val size = surfaceFinish.wallSizes[key]?.let { (w, h) -> "${w.toDouble().fmt1()} × ${h.toDouble().fmt1()} m = " } ?: ""
+                product?.let { "${it.paintColourName()} • $size${area.toDouble().fmt1()} m²" + if (key == MANUAL_WALL_KEY) " (manual)" else "" }
+            }
             ARPaintPanel(
                 paints = paints,
                 selected = selected,
-                onSelect = viewModel::selectProduct,
+                onSelect = { p ->
+                    viewModel.selectProduct(p)
+                    // Dinding terpilih ikut berganti warna (accent wall).
+                    if (arCore) surfaceFinish.selectedWall?.let { surfaceFinish.assignPaint(it, p.id) }
+                },
+                finishPreview = if (arCore) surfaceFinish.finishPreview else null,
+                onFinishPreview = if (arCore) ({ surfaceFinish.finishPreview = it }) else null,
+                arControls = if (arCore) {
+                    {
+                        PaintArControls(
+                            paintedWalls = surfaceFinish.wallPaint.size,
+                            selectedWallLabel = selectedWallLabel,
+                            onRemoveSelectedWall = { selectedWall?.let(surfaceFinish::removePaint) },
+                            onClearAll = surfaceFinish::clearPaint,
+                            opacity = state.opacity,
+                            onOpacityChange = viewModel::setOpacity,
+                            onComparingChange = { surfaceFinish.comparing = it },
+                            showWallHeight = surfaceFinish.wallPaint.keys.any { it != MANUAL_WALL_KEY },
+                            wallHeightM = surfaceFinish.wallHeightM,
+                            onWallHeightChange = { surfaceFinish.wallHeightM = it },
+                        )
+                    }
+                } else null,
                 estimate = estimate,
                 isMeasured = isMeasured,
                 expanded = sheetExpanded,
@@ -454,6 +547,20 @@ private fun BoxScope.MaterialModeOverlay(
                 tiles = tiles,
                 selected = selected,
                 onSelect = viewModel::selectProduct,
+                arControls = if (arCore) {
+                    {
+                        TileArControls(
+                            hasOrigin = surfaceFinish.tileAnchor != null,
+                            gridMessage = gridMessageFor(surfaceFinish, selected),
+                            groutMm = state.groutWidthMm,
+                            onGroutChange = viewModel::setGroutWidth,
+                            groutColor = surfaceFinish.groutColor,
+                            onGroutColorChange = { surfaceFinish.groutColor = it },
+                            onResetOrigin = surfaceFinish::clearTiles,
+                            onComparingChange = { surfaceFinish.comparing = it },
+                        )
+                    }
+                } else null,
                 pattern = tilePattern,
                 onPatternChange = onTilePatternChange,
                 groutMm = state.groutWidthMm,
@@ -656,4 +763,22 @@ private fun BoxScope.FurnitureModeOverlay(
         )
     }
 
+}
+
+/** Luas AR di bawah ini dianggap belum terukur (plane baru muncul). */
+private const val MIN_AR_AREA_M2 = 0.05
+
+/**
+ * Status nat lantai asli + catatan bila ukuran keramik pilihan berbeda dari keping lantai asli
+ * (kisi tetap sejajar, tetapi nat hanya bertemu di titik awal).
+ */
+private fun gridMessageFor(surfaces: SurfaceFinishController, selected: Product?): String? {
+    val message = surfaces.gridMessage ?: return null
+    val real = surfaces.realTileCm ?: return message
+    val w = selected?.tileDimensionWidthCm ?: return message
+    val l = selected.tileDimensionLengthCm ?: return message
+    val same = (abs(real.first - w) <= 3 && abs(real.second - l) <= 3) ||
+        (abs(real.first - l) <= 3 && abs(real.second - w) <= 3)
+    return if (same) message
+    else "$message Ukuran pilihan ${w}×${l} cm berbeda dari lantai asli, jadi nat hanya bertemu di titik awal."
 }

@@ -7,12 +7,14 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -23,6 +25,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -32,9 +35,10 @@ import com.tokobangunan.buildcraft.domain.model.EstimationResult
 import com.tokobangunan.buildcraft.presentation.ar_preview.PaintFamily
 import com.tokobangunan.buildcraft.presentation.ar_preview.PaintFinish
 import com.tokobangunan.buildcraft.presentation.ar_preview.fmt1
+import com.tokobangunan.buildcraft.presentation.ar_preview.paintColourName
 import com.tokobangunan.buildcraft.presentation.ar_preview.paintFamilyOf
 import com.tokobangunan.buildcraft.presentation.ar_preview.paintFinish
-import com.tokobangunan.buildcraft.presentation.ar_preview.shortName
+import com.tokobangunan.buildcraft.presentation.ar_preview.paintLineName
 import com.tokobangunan.buildcraft.presentation.components.AppChip
 import com.tokobangunan.buildcraft.presentation.components.PrimaryButton
 import com.tokobangunan.buildcraft.presentation.components.formatRupiah
@@ -45,9 +49,16 @@ import com.tokobangunan.buildcraft.presentation.theme.Forest
 import com.tokobangunan.buildcraft.presentation.theme.TextPrimaryDs
 import com.tokobangunan.buildcraft.presentation.theme.TextSecondaryDs
 
+/** Kunci warna: kode warna resmi (lini Matt & Sheen berbagi satu swatch). */
+private val Product.colourKey: String get() = colorCode ?: colorHex.uppercase()
+
 /**
  * Panel Cat Dinding — Figma 04 · AR Cat Dinding (bottom sheet).
- * Data: produk kategori CAT_* dari katalog; estimasi dari MaterialEstimatorEngine.
+ * Data: produk CAT_* (kartu warna resmi Jotun); estimasi dari MaterialEstimatorEngine.
+ *
+ * @param finishPreview pratinjau kilap di AR (null = hasil akhir resmi produk). Glossy hanya
+ *   tersedia sebagai pratinjau bila [onFinishPreview] diberikan (mode ARCore).
+ * @param arControls kontrol tambahan mode ARCore (dinding terpilih, opasitas, sebelum/sesudah).
  */
 @Composable
 internal fun ARPaintPanel(
@@ -62,9 +73,18 @@ internal fun ARPaintPanel(
     onOpenEstimator: () -> Unit,
     onAddToDesign: () -> Unit,
     modifier: Modifier = Modifier,
+    finishPreview: PaintFinish? = null,
+    onFinishPreview: ((PaintFinish?) -> Unit)? = null,
+    arControls: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
     var family by rememberSaveable { mutableStateOf<PaintFamily?>(null) }
-    val shown = paints.filter { family == null || paintFamilyOf(it.colorHex) == family }
+    // Satu swatch per warna, memakai lini yang sedang dipilih bila tersedia.
+    val selectedFinish = selected?.paintFinish
+    val swatches = paints
+        .groupBy { it.colourKey }
+        .map { (_, variants) -> variants.firstOrNull { it.paintFinish == selectedFinish } ?: variants.first() }
+        .filter { family == null || paintFamilyOf(it.colorHex) == family }
+    val shownFinish = finishPreview ?: selectedFinish
 
     ARBottomSheet(
         expanded = expanded,
@@ -73,7 +93,9 @@ internal fun ARPaintPanel(
         header = {
             SheetHeader(
                 title = "Cat Dinding",
-                subtitle = selected?.let { "${it.shortName()} • ${it.paintFinish.label}" } ?: "Pilih warna cat",
+                subtitle = selected?.let {
+                    "${it.brand} ${it.colorCode ?: ""} ${it.paintColourName()} • ${it.paintLineName()}".replace("  ", " ")
+                } ?: "Pilih warna cat",
                 actionLabel = "Semua warna",
                 onAction = onSeeAll
             )
@@ -94,45 +116,69 @@ internal fun ARPaintPanel(
         }
 
         // Swatch warna
-        if (shown.isEmpty()) {
+        if (swatches.isEmpty()) {
             Text("Belum ada cat untuk keluarga warna ini", style = AppText.BodyS, color = TextSecondaryDs)
         } else {
             Row(
                 modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                shown.forEach { p ->
-                    PaintSwatch(product = p, selected = p.id == selected?.id, onClick = { onSelect(p) })
+                swatches.forEach { p ->
+                    PaintSwatch(product = p, selected = p.colourKey == selected?.colourKey, onClick = { onSelect(p) })
                 }
             }
         }
 
         // Finishing + harga
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            val pool = shown.ifEmpty { paints }
+            val sameColour = paints.filter { it.colourKey == selected?.colourKey }
             SegmentedPill(
                 options = PaintFinish.entries.map { it.label },
-                selectedIndex = selected?.paintFinish?.ordinal ?: -1,
+                selectedIndex = shownFinish?.ordinal ?: -1,
                 onSelect = { i ->
-                    pool.firstOrNull { it.paintFinish == PaintFinish.entries[i] }?.let(onSelect)
+                    val finish = PaintFinish.entries[i]
+                    val product = sameColour.firstOrNull { it.paintFinish == finish }
+                    if (product != null) {
+                        onSelect(product)
+                        onFinishPreview?.invoke(null)
+                    } else {
+                        onFinishPreview?.invoke(finish)
+                    }
                 },
-                isEnabled = { i -> pool.any { it.paintFinish == PaintFinish.entries[i] } }
+                isEnabled = { i ->
+                    val finish = PaintFinish.entries[i]
+                    sameColour.any { it.paintFinish == finish } || onFinishPreview != null
+                }
             )
             Column(Modifier.weight(1f), horizontalAlignment = Alignment.End) {
                 if (selected != null) {
-                    Text(formatRupiah(selected.price), style = AppText.TitleS, color = TextPrimaryDs, maxLines = 1)
-                    Text("per ${selected.unitLabel.lowercase()}", style = AppText.Caption, color = TextSecondaryDs, maxLines = 1)
+                    if (selected.hasVerifiedPrice) {
+                        Text(formatRupiah(selected.price), style = AppText.TitleS, color = TextPrimaryDs, maxLines = 1)
+                        Text("per ${selected.unitLabel.lowercase()}", style = AppText.Caption, color = TextSecondaryDs, maxLines = 1)
+                    } else {
+                        Text("Harga perlu", style = AppText.Caption, color = TextSecondaryDs, maxLines = 1)
+                        Text("diverifikasi", style = AppText.Caption, color = TextSecondaryDs, maxLines = 1)
+                    }
                 }
             }
         }
+        if (finishPreview != null && selected != null && selected.paintFinish != finishPreview) {
+            Text(
+                "${finishPreview.label} hanya pratinjau kilap: ${selected.paintLineName()} tersedia dalam hasil akhir " +
+                    "${selected.finishType.lowercase()}.",
+                style = AppText.Caption,
+                color = TextSecondaryDs
+            )
+        }
+
+        arControls?.invoke(this)
 
         if (estimate != null) {
-            val unit = estimate.product.unitLabel.substringBefore(" ").lowercase()
-            EstimateBanner(
-                text = "Butuh ±${estimate.unitsRequired} $unit untuk ${estimate.netAreaM2.fmt1()} m² dinding " +
-                    "(${estimate.coats} lapis)" + if (isMeasured) "" else " • asumsi ruang 4×3 m",
-                onClick = onOpenEstimator
-            )
+            EstimateBanner(text = paintEstimateText(estimate, isMeasured), onClick = onOpenEstimator)
+        }
+
+        if (arControls == null) {
+            Text(PAINT_COLOUR_DISCLAIMER, style = AppText.Caption, color = TextSecondaryDs)
         }
 
         PrimaryButton(
@@ -144,37 +190,60 @@ internal fun ARPaintPanel(
     }
 }
 
+/** "±12,6 liter untuk 6,0 m² dinding (2 lapis) • ukuran kaleng perlu diverifikasi". */
+private fun paintEstimateText(estimate: EstimationResult, isMeasured: Boolean): String {
+    val source = when {
+        estimate.areaSource != null -> " • ${estimate.areaSource}"
+        isMeasured -> ""
+        else -> " • asumsi ruang 4×3 m"
+    }
+    val need = when {
+        estimate.unitsKnown -> "±${estimate.unitsRequired} ${estimate.product.unitLabel.substringBefore(" ").lowercase()}"
+        estimate.litersRequired != null -> "±${estimate.litersRequired.fmt1()} liter"
+        else -> "Kebutuhan"
+    }
+    val tail = if (estimate.unitsKnown) "" else " • ukuran kaleng perlu diverifikasi"
+    return "$need untuk ${estimate.netAreaM2.fmt1()} m² dinding (${estimate.coats} lapis)$tail$source"
+}
+
 @Composable
 private fun PaintSwatch(product: Product, selected: Boolean, onClick: () -> Unit) {
+    val name = product.paintColourName()
     Column(
         modifier = Modifier
-            .width(62.dp)
-            .clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
+            .width(66.dp)
+            .clip(RoundedCornerShape(12.dp))
             .clickable(role = Role.RadioButton, onClick = onClick)
-            .semantics { this.selected = selected },
+            .semantics {
+                this.selected = selected
+                contentDescription = "${product.brand} ${product.colorCode ?: ""} $name"
+            },
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(6.dp)
+        verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         Box(
             modifier = Modifier
-                .size(46.dp)
+                .size(48.dp)
                 .then(if (selected) Modifier.border(2.dp, Forest, CircleShape) else Modifier),
             contentAlignment = Alignment.Center
         ) {
             Box(
                 Modifier
-                    .size(if (selected) 36.dp else 40.dp)
+                    .size(if (selected) 38.dp else 42.dp)
                     .clip(CircleShape)
                     .background(parseHexColor(product.colorHex))
                     .border(1.dp, Border, CircleShape)
             )
         }
         Text(
-            text = product.shortName(),
+            text = name,
             style = AppText.Caption,
             color = if (selected) TextPrimaryDs else TextSecondaryDs,
             textAlign = TextAlign.Center,
             maxLines = 2
         )
+        product.colorCode?.let {
+            Text(it, style = AppText.Caption, color = TextSecondaryDs, textAlign = TextAlign.Center, maxLines = 1)
+        }
     }
 }

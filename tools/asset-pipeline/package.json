@@ -5,7 +5,8 @@
   "description": "Optimasi model .glb produk nyata untuk BuildCraft AR (Fase 2)",
   "scripts": {
     "optimize": "node optimize.mjs . ../../app/src/main/assets/models",
-    "validate": "node validate.mjs ../../app/src/main/assets/models"
+    "validate": "node validate.mjs ../../app/src/main/assets/models",
+    "texture": "node textures.mjs"
   },
   "dependencies": {
     "@gltf-transform/core": "4.5.1",

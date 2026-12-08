@@ -1,5 +1,6 @@
 package com.tokobangunan.buildcraft.presentation.scanner
 
+import com.tokobangunan.buildcraft.presentation.components.priceLabel
 import android.view.ViewGroup
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
@@ -222,7 +223,7 @@ fun ScannerScreen(
                         color = Color.White
                     )
                     Text(
-                        text = "${product.brand} • ${currencyFormatter.format(product.price)} / ${product.unitLabel}",
+                        text = "${product.brand} • " + if (product.hasVerifiedPrice) "${currencyFormatter.format(product.price)} / ${product.unitLabel}" else product.priceLabel(),
                         fontSize = 13.sp,
                         color = AmberPrimary,
                         fontWeight = FontWeight.SemiBold
@@ -240,6 +241,7 @@ fun ScannerScreen(
                                 viewModel.addMatchedProductToCart(1)
                                 viewModel.dismissResult()
                             },
+                            enabled = product.hasVerifiedPrice,
                             modifier = Modifier.weight(1f),
                             shape = RoundedCornerShape(10.dp),
                             colors = ButtonDefaults.buttonColors(containerColor = AmberPrimary, contentColor = NavyBackground)

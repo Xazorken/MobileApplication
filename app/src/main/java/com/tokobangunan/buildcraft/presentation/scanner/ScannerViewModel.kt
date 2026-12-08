@@ -85,6 +85,8 @@ class ScannerViewModel(
 
     fun addMatchedProductToCart(quantity: Int = 1) {
         val product = _uiState.value.matchedProduct ?: return
+        // Harga belum diverifikasi → tidak masuk keranjang (total keranjang akan salah).
+        if (!product.hasVerifiedPrice) return
         viewModelScope.launch {
             cartRepository.addToCart(product, quantity, "Scan ML Kit")
         }

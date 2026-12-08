@@ -1,5 +1,7 @@
 package com.tokobangunan.buildcraft.presentation.estimator
 
+import androidx.compose.foundation.layout.heightIn
+import com.tokobangunan.buildcraft.domain.model.EstimationResult
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -144,7 +146,10 @@ fun EstimatorScreen(
                     ) {
                         availableProducts.forEach { p ->
                             DropdownMenuItem(
-                                text = { Text("${p.name} (${currencyFormatter.format(p.price)}/${p.unitLabel})", color = Color.White, fontSize = 13.sp) },
+                                text = {
+                                    val price = if (p.hasVerifiedPrice) currencyFormatter.format(p.price) + "/" + p.unitLabel else "harga perlu diverifikasi"
+                                    Text("${p.name} ($price)", color = Color.White, fontSize = 13.sp)
+                                },
                                 onClick = {
                                     viewModel.selectProduct(p)
                                     expandedProductDropdown = false
@@ -167,6 +172,24 @@ fun EstimatorScreen(
             Column(modifier = Modifier.padding(16.dp)) {
                 Text("Dimensi Area / Ruangan:", fontSize = 13.sp, color = AmberPrimary, fontWeight = FontWeight.SemiBold)
                 Spacer(modifier = Modifier.height(10.dp))
+                state.arAreaM2?.let { area ->
+                    // Luas dari bidang ARCore dipakai langsung; mengetik ukuran manual akan menggantinya.
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            "Luas dari AR: %.2f m²%s".format(area, state.arAreaLabel?.let { " ($it)" } ?: ""),
+                            color = Color.White,
+                            fontSize = 13.sp,
+                            modifier = Modifier.weight(1f)
+                        )
+                        TextButton(
+                            onClick = { viewModel.clearArArea() },
+                            modifier = Modifier.heightIn(min = 48.dp)
+                        ) { Text("Pakai ukuran manual", color = AmberPrimary, fontSize = 12.sp) }
+                    }
+                }
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -299,7 +322,7 @@ fun EstimatorScreen(
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Text("Kebutuhan Utama:", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                         Text(
-                            "${res.unitsRequired} ${res.product.unitLabel}",
+                            requirementLabel(res),
                             color = Color(0xFF38BDF8),
                             fontWeight = FontWeight.Bold,
                             fontSize = 15.sp
@@ -308,7 +331,10 @@ fun EstimatorScreen(
 
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Text("Biaya Material Utama:", color = Color(0xFFCBD5E1), fontSize = 13.sp)
-                        Text(currencyFormatter.format(res.totalMaterialCost), color = Color.White)
+                        Text(
+                            if (res.priceVerified && res.unitsKnown) currencyFormatter.format(res.totalMaterialCost) else PRICE_UNVERIFIED,
+                            color = Color.White
+                        )
                     }
 
                     if (res.groutOrPrimerUnits > 0) {
@@ -319,7 +345,11 @@ fun EstimatorScreen(
                                 "Semen Nat Grout (${res.groutOrPrimerUnits} kg):"
                             }
                             Text(label, color = Color(0xFFCBD5E1), fontSize = 12.sp)
-                            Text(currencyFormatter.format(res.groutOrPrimerCost), color = Color(0xFFCBD5E1), fontSize = 12.sp)
+                            Text(
+                                if (res.priceVerified) currencyFormatter.format(res.groutOrPrimerCost) else PRICE_UNVERIFIED,
+                                color = Color(0xFFCBD5E1),
+                                fontSize = 12.sp
+                            )
                         }
                     }
 
@@ -334,7 +364,7 @@ fun EstimatorScreen(
                     ) {
                         Text("TOTAL ESTIMASI BIAYA:", color = AmberPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp)
                         Text(
-                            currencyFormatter.format(res.estimatedTotalCost),
+                            if (res.priceVerified && res.unitsKnown) currencyFormatter.format(res.estimatedTotalCost) else PRICE_UNVERIFIED,
                             color = AccentTeal,
                             fontWeight = FontWeight.ExtraBold,
                             fontSize = 18.sp
@@ -354,15 +384,21 @@ fun EstimatorScreen(
 
             // Action Buttons: Simpan Proyek, Masukkan Keranjang, & Buka AR
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                val canBuy = res.priceVerified && res.unitsKnown && res.unitsRequired > 0
                 Button(
                     onClick = { viewModel.addEstimationToCart() },
+                    enabled = canBuy,
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = AmberPrimary, contentColor = NavyBackground)
                 ) {
                     Icon(Icons.Default.AddShoppingCart, contentDescription = null)
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("Masukkan ${res.unitsRequired} ${res.product.unitLabel} ke Keranjang", fontWeight = FontWeight.Bold)
+                    Text(
+                        if (canBuy) "Masukkan ${res.unitsRequired} ${res.product.unitLabel} ke Keranjang"
+                        else "Keranjang: harga/kemasan perlu diverifikasi",
+                        fontWeight = FontWeight.Bold
+                    )
                 }
 
                 Row(
@@ -471,4 +507,14 @@ fun EstimatorScreen(
             )
         }
     }
+}
+
+private const val PRICE_UNVERIFIED = "PERLU DIVERIFIKASI"
+
+/** "3 Kaleng", "12,5 liter (ukuran kaleng perlu diverifikasi)", "34 keping (isi dus perlu diverifikasi)". */
+private fun requirementLabel(res: EstimationResult): String = when {
+    res.unitsKnown -> "${res.unitsRequired} ${res.product.unitLabel}"
+    res.litersRequired != null -> "%.1f liter (ukuran kaleng perlu diverifikasi)".format(res.litersRequired)
+    res.piecesRequired != null -> "${res.piecesRequired} keping (isi dus perlu diverifikasi)"
+    else -> PRICE_UNVERIFIED
 }

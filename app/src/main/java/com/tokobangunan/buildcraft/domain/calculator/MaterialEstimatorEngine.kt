@@ -38,6 +38,11 @@ object MaterialEstimatorEngine {
             max(0.0, (perimeter * heightM) - doorWindowAreaM2)
         }
 
+        // Isi dus belum diketahui (produk nyata, PERLU DIVERIFIKASI) → jangan pakai angka cadangan tebakan.
+        if (product.coveragePerUnit <= 0 && product.piecesPerBox == null) {
+            return calculateTileForArea(product, netAreaM2, wastePercentage, lengthM, widthM, heightM)
+        }
+
         val tileW = (product.tileDimensionWidthCm ?: 60) / 100.0
         val tileL = (product.tileDimensionLengthCm ?: 60) / 100.0
         val piecesPerBox = product.piecesPerBox ?: 4
@@ -77,7 +82,9 @@ object MaterialEstimatorEngine {
             groutOrPrimerCost = groutCost,
             estimatedTotalCost = totalCost,
             coats = 1,
-            breakdownNote = note
+            breakdownNote = note,
+            priceVerified = product.hasVerifiedPrice,
+            piecesRequired = totalPieces
         )
     }
 
@@ -103,6 +110,11 @@ object MaterialEstimatorEngine {
         val grossWallArea = perimeter * heightM
         val netWallArea = max(0.0, grossWallArea - doorWindowAreaM2)
         val totalCoatedArea = netWallArea * coats
+
+        // Ukuran kaleng belum diketahui (produk nyata, PERLU DIVERIFIKASI) → hitung liter dari daya sebar.
+        if (product.coveragePerUnit <= 0) {
+            return calculatePaintForArea(product, netWallArea, coats, lengthM, widthM, heightM)
+        }
 
         // Daya sebar produk per kemasan (m² / kaleng)
         val coveragePerCan = if (product.coveragePerUnit > 0) product.coveragePerUnit else 25.0
@@ -134,7 +146,124 @@ object MaterialEstimatorEngine {
             groutOrPrimerCost = primerCost,
             estimatedTotalCost = totalCost,
             coats = coats,
-            breakdownNote = note
+            breakdownNote = note,
+            priceVerified = product.hasVerifiedPrice
         )
     }
+
+    /**
+     * Kebutuhan cat untuk luas dinding yang sudah diketahui (mis. bidang ARCore yang dicat).
+     * Liter = luas × lapis ÷ daya sebar resmi (m²/l per lapis). Jumlah kaleng hanya dihitung bila
+     * ukuran kaleng diketahui; biaya hanya bila harga sudah diverifikasi. Tanpa angka cadangan tebakan.
+     */
+    fun calculatePaintForArea(
+        product: Product,
+        wallAreaM2: Double,
+        coats: Int = 2,
+        lengthM: Double = 0.0,
+        widthM: Double = 0.0,
+        heightM: Double = 0.0,
+        areaSource: String? = null
+    ): EstimationResult {
+        val area = max(0.0, wallAreaM2)
+        val coated = area * coats
+        val spread = product.spreadRateM2PerL?.takeIf { it > 0 }
+            ?: product.packSizeL?.takeIf { it > 0 && product.coveragePerUnit > 0 }?.let { product.coveragePerUnit / it }
+        val liters = spread?.let { roundUp1(coated / it) }
+        val pack = product.packSizeL?.takeIf { it > 0 }
+        val cans = if (liters != null && pack != null) max(1, ceil(liters / pack - 1e-9).toInt()) else null
+        val verified = product.hasVerifiedPrice
+        val cost = if (cans != null && verified) cans * product.price else 0.0
+
+        val note = buildString {
+            append("Luas dinding %.2f m² × %d lapis = %.2f m²".format(area, coats, coated))
+            if (spread != null) append(" | Daya sebar %.1f m²/l per lapis → %.1f liter".format(spread, liters))
+            else append(" | Daya sebar PERLU DIVERIFIKASI")
+            append(if (cans != null) " | %d kaleng × %.1f l".format(cans, pack) else " | Ukuran kaleng PERLU DIVERIFIKASI")
+            append(" | Cat dasar (primer) dihitung terpisah sesuai TDS produk")
+        }
+        return EstimationResult(
+            product = product,
+            roomLengthM = lengthM,
+            roomWidthM = widthM,
+            roomHeightM = heightM,
+            netAreaM2 = area,
+            wastePercentage = 0.0,
+            grossAreaM2 = coated,
+            unitsRequired = cans ?: 0,
+            totalPiecesOrLiters = liters ?: 0.0,
+            unitPrice = product.price,
+            totalMaterialCost = cost,
+            estimatedTotalCost = cost,
+            coats = coats,
+            breakdownNote = note,
+            unitsKnown = cans != null,
+            priceVerified = verified,
+            litersRequired = liters,
+            areaSource = areaSource
+        )
+    }
+
+    /**
+     * Kebutuhan keramik untuk luas lantai yang sudah diketahui (mis. bidang lantai ARCore).
+     * Keping = luas + cadangan potong ÷ luas satu keping (ukuran resmi). Dus hanya bila isi per dus
+     * (m² atau keping) diketahui; biaya hanya bila harga sudah diverifikasi.
+     */
+    fun calculateTileForArea(
+        product: Product,
+        floorAreaM2: Double,
+        wastePercentage: Double = 10.0,
+        lengthM: Double = 0.0,
+        widthM: Double = 0.0,
+        heightM: Double = 0.0,
+        areaSource: String? = null
+    ): EstimationResult {
+        val area = max(0.0, floorAreaM2)
+        val gross = area * (1.0 + wastePercentage / 100.0)
+        val w = product.tileDimensionWidthCm
+        val l = product.tileDimensionLengthCm
+        val oneTile = if (w != null && l != null && w > 0 && l > 0) (w / 100.0) * (l / 100.0) else null
+        val perBox = when {
+            product.coveragePerUnit > 0 -> product.coveragePerUnit
+            product.piecesPerBox != null && oneTile != null -> product.piecesPerBox * oneTile
+            else -> null
+        }
+        val boxes = perBox?.let { if (area > 0) max(1, ceil(gross / it - 1e-9).toInt()) else 0 }
+        val pieces = when {
+            boxes != null && product.piecesPerBox != null -> boxes * product.piecesPerBox
+            oneTile != null -> ceil(gross / oneTile - 1e-9).toInt()
+            else -> null
+        }
+        val verified = product.hasVerifiedPrice
+        val cost = if (boxes != null && verified) boxes * product.price else 0.0
+
+        val note = buildString {
+            append("Luas %.2f m² + cadangan %.0f%% = %.2f m²".format(area, wastePercentage, gross))
+            if (pieces != null && oneTile != null) append(" | ±%d keping %d×%d cm".format(pieces, w, l))
+            append(if (boxes != null) " | %d dus".format(boxes) else " | Isi per dus PERLU DIVERIFIKASI")
+        }
+        return EstimationResult(
+            product = product,
+            roomLengthM = lengthM,
+            roomWidthM = widthM,
+            roomHeightM = heightM,
+            netAreaM2 = area,
+            wastePercentage = wastePercentage,
+            grossAreaM2 = gross,
+            unitsRequired = boxes ?: 0,
+            totalPiecesOrLiters = (pieces ?: 0).toDouble(),
+            unitPrice = product.price,
+            totalMaterialCost = cost,
+            estimatedTotalCost = cost,
+            coats = 1,
+            breakdownNote = note,
+            unitsKnown = boxes != null,
+            priceVerified = verified,
+            piecesRequired = pieces,
+            areaSource = areaSource
+        )
+    }
+
+    /** Bulatkan ke atas ke 0,1 (liter cat tidak dibulatkan ke bawah). */
+    private fun roundUp1(value: Double): Double = ceil(value * 10.0 - 1e-9) / 10.0
 }

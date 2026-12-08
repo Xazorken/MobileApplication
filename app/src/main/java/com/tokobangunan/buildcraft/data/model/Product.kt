@@ -29,5 +29,17 @@ data class Product(
     val productUrl: String? = null,         // halaman produk resmi
     val assetSource: String? = null,        // sumber tekstur/foto
     val assetLicense: String? = null,
-    val purchaseLinks: List<PurchaseLink> = emptyList()
-)
+    val purchaseLinks: List<PurchaseLink> = emptyList(),
+    // Skema v4 (Fase 4–5): data resmi produsen. null = belum ada di sumber resmi → PERLU DIVERIFIKASI.
+    /** Waktu (epoch ms) harga dicek ke toko/produsen. null = harga belum diverifikasi; [price] diabaikan. */
+    val priceCheckedAt: Long? = null,
+    /** Daya sebar cat per lapis (m²/liter) dari halaman produk / TDS resmi. */
+    val spreadRateM2PerL: Double? = null,
+    /** Isi kemasan cat (liter) yang dijual. */
+    val packSizeL: Double? = null,
+    /** Kode warna resmi pada kartu warna merek (cat), mis. "1001" untuk Jotun Egg White. */
+    val colorCode: String? = null
+) {
+    /** Harga boleh ditampilkan & dijumlahkan hanya bila sudah dicek dan bernilai. */
+    val hasVerifiedPrice: Boolean get() = priceCheckedAt != null && price > 0.0
+}

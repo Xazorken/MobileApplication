@@ -1,5 +1,9 @@
 package com.tokobangunan.buildcraft.presentation.ar_preview
 
+import io.github.sceneview.geometries.UvScale
+import com.tokobangunan.buildcraft.domain.ar.SurfaceFinishMath
+import com.tokobangunan.buildcraft.data.model.Product
+import com.google.android.filament.MaterialInstance
 import android.Manifest
 import android.app.Activity
 import android.content.Context
@@ -23,6 +27,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -140,6 +145,8 @@ internal fun ArSurfaceLayer(
     mode: ARMode,
     chromePadding: PaddingValues,
     furniture: FurnitureSceneController,
+    surfaces: SurfaceFinishController,
+    paints: List<Product>,
     onCoachingChanged: (Boolean) -> Unit,
 ) {
     val requested = state.arSession.engine
@@ -163,6 +170,8 @@ internal fun ArSurfaceLayer(
                 mode = mode,
                 chromePadding = chromePadding,
                 furniture = furniture,
+                surfaces = surfaces,
+                paints = paints,
                 onCoachingChanged = onCoachingChanged,
             )
             ArEngine.KLASIK -> ClassicCameraLayer(viewModel, state, chromePadding)
@@ -179,10 +188,16 @@ private fun ArCoreScene(
     mode: ARMode,
     chromePadding: PaddingValues,
     furniture: FurnitureSceneController,
+    surfaces: SurfaceFinishController,
+    paints: List<Product>,
     onCoachingChanged: (Boolean) -> Unit,
 ) {
     val session = state.arSession
+    val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
+    // Ada cat atau keramik di AR → visual plane & oklusi Depth dimatikan (lihat ARSceneView di bawah).
+    val surfacesApplied = surfaces.wallPaint.isNotEmpty() || surfaces.tileAnchor != null
     val engine = rememberEngine()
     val materialLoader = rememberMaterialLoader(engine)
     val modelLoader = rememberModelLoader(engine)
@@ -206,6 +221,42 @@ private fun ArCoreScene(
     val wallMaterial = remember(materialLoader) { materialLoader.createUnlitColorInstance(ManualWallFill) }
     val markerMaterial = remember(materialLoader) { materialLoader.createUnlitColorInstance(Color.White) }
 
+    // Cat dinding (Fase 4): material PBR per warna, diperbarui saat opasitas/kilap berubah.
+    val paintMaterials = rememberPaintMaterials(materialLoader)
+    val paintsById = remember(paints) { paints.associateBy { it.id } }
+    val paintMaterialFor: (String) -> MaterialInstance? = { id ->
+        paintsById[id]?.let { paintMaterials.forProduct(it, state.opacity, surfaces.finishFor(it)) }
+    }
+
+    // Keramik lantai (Fase 5): tekstur ilustrasi/foto asli + nat, UV dalam meter.
+    val tileProduct = state.selectedProduct?.takeIf { it.isTile }
+    val tileW = tileProduct?.tileDimensionWidthCm ?: 60
+    val tileL = tileProduct?.tileDimensionLengthCm ?: 60
+    val herringbone = surfaces.tilePattern == TilePattern.HERRINGBONE && SurfaceFinishMath.supportsHerringbone(tileW, tileL)
+    val tileSpec = remember(tileProduct, herringbone, state.groutWidthMm, surfaces.groutColor) {
+        tileProduct?.let {
+            TileTextureSpec(
+                widthCm = tileW,
+                lengthCm = tileL,
+                groutMm = state.groutWidthMm,
+                groutColor = surfaces.groutColor.argb,
+                illustrationColor = it.illustrationArgb(),
+                herringbone = herringbone,
+                textureAsset = it.textureAsset,
+            )
+        }
+    }
+    val tileMaterial = rememberTileMaterial(
+        context = context,
+        engine = engine,
+        materialLoader = materialLoader,
+        spec = tileSpec,
+        roughness = tileProduct?.tileRoughness ?: 0.75f,
+        reflectance = tileProduct?.tileReflectance ?: 0.4f,
+    )
+    val (periodX, periodY) = SurfaceFinishMath.texturePeriodM(tileW, tileL, herringbone)
+    val tileUv = UvScale(1f / periodX, 1f / periodY)
+
     DisposableEffect(viewModel) {
         viewModel.resetArSessionData()
         onDispose {
@@ -213,6 +264,7 @@ private fun ArCoreScene(
             viewModel.resetArSessionData()
             // Anchor mati bersama sesi; daftar perabot tetap di ViewModel (bisa ditaruh ulang).
             furniture.releaseAll()
+            surfaces.releaseAll()
         }
     }
 
@@ -235,6 +287,7 @@ private fun ArCoreScene(
             firstPoint = null
             wallAnchor = null
             manualWall = null
+            surfaces.removePaint(MANUAL_WALL_KEY)
         }
         when (step) {
             ManualWallStep.PICK_SECOND -> haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
@@ -273,12 +326,15 @@ private fun ArCoreScene(
                 // ditulis eksplisit agar seluruh konfigurasi sesi terbaca di satu tempat.
                 config.lightEstimationMode = Config.LightEstimationMode.ENVIRONMENTAL_HDR
             },
-            // Visualisasi plane bawaan: lantai = titik putih, dinding = garis biru tegak.
-            planeRenderer = true,
+            // Visualisasi plane bawaan: lantai = titik putih, dinding = garis biru tegak. Disembunyikan
+            // begitu ada cat/keramik, agar garis biru tidak tembus di balik cat transparan.
+            planeRenderer = !surfacesApplied,
             sceneUnderstanding = SceneUnderstanding(
-                occlusion = true,
+                // Oklusi Depth hanya untuk perabot. Cat & keramik menempel tepat di permukaan asli, jadi
+                // derau kedalaman permukaan itu sendiri melubangi lapisannya (noda abu-abu).
+                occlusion = mode == ARMode.PERABOTAN && !surfacesApplied,
                 lighting = true,
-                planeVisualization = true,
+                planeVisualization = !surfacesApplied,
             ),
             onSessionCreated = { arSession ->
                 viewModel.onArDepthSupport(arSession.isDepthModeSupported(Config.DepthMode.AUTOMATIC))
@@ -304,6 +360,24 @@ private fun ArCoreScene(
 
                 frameLoop.takeTap()?.let { tap ->
                     val current = viewModel.uiState.value
+                    // Cat: ketuk dinding = cat dengan warna terpilih (accent wall). Keramik: ketuk lantai =
+                    // titik awal kisi. Ketukan yang bukan dinding/lantai jatuh ke alur dinding manual.
+                    val surfaceHandled = when {
+                        currentMode == ARMode.CAT && !current.arSession.manualWallStep.isPicking ->
+                            current.selectedProduct?.takeIf { it.isPaint }?.let { paint ->
+                                surfaces.paintAt(frame, tap, viewSize, manualWall, paint.id)
+                            } ?: false
+                        currentMode == ARMode.KERAMIK ->
+                            surfaces.placeTileOrigin(frame, arSession, tap, viewSize, current.cameraHeightM.toFloat())
+                                // Lalu baca garis nat lantai asli dari gambar kamera dan sejajarkan kisinya.
+                                .also { placed -> if (placed) surfaces.readFloorGrid(frame, arSession, scope) }
+                        else -> false
+                    }
+                    if (surfaceHandled) {
+                        haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                        return@let
+                    }
+                    if (currentMode == ARMode.KERAMIK) return@let
                     var currentStep = current.arSession.manualWallStep
                     // Mode Cat tanpa dinding: ketukan di layar langsung memasang dinding (tanpa tombol dulu).
                     if (mode == ARMode.CAT && currentStep == ManualWallStep.OFF && !current.arSession.wallFound) {
@@ -351,6 +425,7 @@ private fun ArCoreScene(
                         isTracking = tracking,
                         surfaces = ArSurfaceClassifier.summarize(samples, frameLoop.inView.offer(center)),
                     )
+                    if (tracking) surfaces.refresh(arSession, frame, viewModel.uiState.value.cameraHeightM.toFloat())
                     val placed = viewModel.uiState.value.placedFurniture
                     if (placed.isNotEmpty() && tracking) {
                         viewModel.onPlacementWarnings(placementWarnings(arSession, placed, furniture.anchors, manualWall))
@@ -402,6 +477,8 @@ private fun ArCoreScene(
             },
             modelLoader = modelLoader,
         ) {
+            PaintedWallNodes(controller = surfaces, materialFor = paintMaterialFor)
+            TiledFloorNodes(controller = surfaces, material = tileMaterial, uvScale = tileUv)
             PlacedFurnitureNodes(
                 placed = state.placedFurniture,
                 selectedId = state.selectedPlacementId,
@@ -419,11 +496,15 @@ private fun ArCoreScene(
             if (wall != null && anchor != null) {
                 // Anchor berada di tengah garis dasar dan sudah diputar searah garis; kubus tipis
                 // berdiri di atasnya (alas di lantai).
+                // Dinding manual yang dicat memakai material cat; "Lihat asli" kembali ke penanda biru.
+                val manualPaint = surfaces.wallPaint[MANUAL_WALL_KEY]
+                    ?.takeUnless { surfaces.comparing }
+                    ?.let(paintMaterialFor)
                 AnchorNode(anchor = anchor) {
                     CubeNode(
                         size = Size(wall.widthM, wall.heightM, WALL_THICKNESS_M),
                         center = Position(0f, wall.heightM / 2f, 0f),
-                        materialInstance = wallMaterial,
+                        materialInstance = manualPaint ?: wallMaterial,
                     )
                 }
             }

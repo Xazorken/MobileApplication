@@ -1,5 +1,6 @@
 package com.tokobangunan.buildcraft.presentation.catalog
 
+import com.tokobangunan.buildcraft.presentation.components.priceLabel
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -298,7 +299,7 @@ fun CatalogScreen(
                             products.forEach { product ->
                                 ProductCatalogCard(
                                     product = product,
-                                    formattedPrice = currencyFormatter.format(product.price),
+                                    formattedPrice = if (product.hasVerifiedPrice) currencyFormatter.format(product.price) else product.priceLabel(),
                                     onOpenAR = { onOpenAR(product) },
                                     onOpenEstimator = { onOpenEstimator(product) }
                                 )
@@ -400,7 +401,7 @@ fun ProductCatalogCard(
                         .padding(horizontal = 8.dp, vertical = 3.dp)
                 ) {
                     Text(
-                        text = "Stok: ${product.stock}",
+                        text = if (product.stock > 0) "Stok: ${product.stock}" else "Stok: cek di toko",
                         fontSize = 10.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = Color(0xFF16A34A)

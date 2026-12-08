@@ -195,6 +195,11 @@ class ARVisualizerViewModel(
         _uiState.update { it.copy(isSimulationActive = active) }
     }
 
+    /** Tebal nat keramik di AR (mm), 1–10 mm. */
+    fun setGroutWidth(mm: Float) {
+        _uiState.update { it.copy(groutWidthMm = mm.coerceIn(1f, 10f)) }
+    }
+
     fun setOpacity(alpha: Float) {
         _uiState.update { it.copy(opacity = alpha) }
     }

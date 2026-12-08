@@ -5,7 +5,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 
 /**
  * Migrasi skema Room. SQL di sini diuji terhadap skema hasil ekspor Room
- * (app/schemas/…/3.json) oleh `MigrationSchemaTest`, sehingga validasi Room saat membuka
+ * (app/schemas/…/3.json dan 4.json) oleh `MigrationSchemaTest`, sehingga validasi Room saat membuka
  * database tidak gagal karena kolom/tipe yang berbeda.
  */
 object Migrations {
@@ -47,5 +47,26 @@ object Migrations {
         }
     }
 
-    val ALL: Array<Migration> = arrayOf(MIGRATION_2_3)
+    /** Kolom baru `products` di versi 4 (Fase 4–5: harga terverifikasi & data resmi cat). */
+    internal val PRODUCT_COLUMNS_ADDED_V4: List<String> = listOf(
+        "`priceCheckedAt` INTEGER",
+        "`spreadRateM2PerL` REAL",
+        "`packSizeL` REAL",
+        "`colorCode` TEXT"
+    )
+
+    /**
+     * 3 → 4: kolom tambahan saja (semua nullable), baris lama dipertahankan. Produk cat & keramik
+     * sintetis lama dihapus/diganti saat start oleh `ProductRepository.seedInitialDataIfNeeded()`
+     * (lihat `SeedData.retiredProductIds`), bukan di sini, agar SQL migrasi tetap sederhana.
+     */
+    val MIGRATION_3_4: Migration = object : Migration(3, 4) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            PRODUCT_COLUMNS_ADDED_V4.forEach { column ->
+                db.execSQL("ALTER TABLE `products` ADD COLUMN $column")
+            }
+        }
+    }
+
+    val ALL: Array<Migration> = arrayOf(MIGRATION_2_3, MIGRATION_3_4)
 }

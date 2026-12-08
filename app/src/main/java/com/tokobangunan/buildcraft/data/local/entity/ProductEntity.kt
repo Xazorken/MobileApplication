@@ -35,7 +35,12 @@ data class ProductEntity(
     val productUrl: String? = null,
     val assetSource: String? = null,
     val assetLicense: String? = null,
-    @ColumnInfo(defaultValue = "[]") val purchaseLinks: List<PurchaseLink> = emptyList()
+    @ColumnInfo(defaultValue = "[]") val purchaseLinks: List<PurchaseLink> = emptyList(),
+    // Ditambahkan di skema versi 4 (MIGRATION_3_4)
+    val priceCheckedAt: Long? = null,
+    val spreadRateM2PerL: Double? = null,
+    val packSizeL: Double? = null,
+    val colorCode: String? = null
 ) {
     fun toDomainModel(): Product = Product(
         id = id,
@@ -63,7 +68,11 @@ data class ProductEntity(
         productUrl = productUrl,
         assetSource = assetSource,
         assetLicense = assetLicense,
-        purchaseLinks = purchaseLinks
+        purchaseLinks = purchaseLinks,
+        priceCheckedAt = priceCheckedAt,
+        spreadRateM2PerL = spreadRateM2PerL,
+        packSizeL = packSizeL,
+        colorCode = colorCode
     )
 
     companion object {
@@ -91,7 +100,11 @@ data class ProductEntity(
             productUrl = p.productUrl,
             assetSource = p.assetSource,
             assetLicense = p.assetLicense,
-            purchaseLinks = p.purchaseLinks
+            purchaseLinks = p.purchaseLinks,
+            priceCheckedAt = p.priceCheckedAt,
+            spreadRateM2PerL = p.spreadRateM2PerL,
+            packSizeL = p.packSizeL,
+            colorCode = p.colorCode
         )
     }
 }

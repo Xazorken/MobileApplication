@@ -49,11 +49,15 @@ class ProductRepositoryImpl(
     override suspend fun getProductByBarcode(barcode: String): Product? =
         productDao.getProductByBarcode(barcode.trim())?.toDomainModel()
 
+    /**
+     * Katalog produk berasal dari SeedData (data resmi yang diisi manual), jadi disinkronkan tiap
+     * start: produk sintetis lama dihapus dan produk seed ditulis ulang (REPLACE) agar koreksi data
+     * — mis. harga yang baru diverifikasi — ikut sampai ke instalasi lama. Keranjang & pesanan
+     * menyimpan salinan nama/harga sendiri sehingga tidak terpengaruh.
+     */
     override suspend fun seedInitialDataIfNeeded() {
-        val count = productDao.getProductCount()
-        if (count == 0) {
-            val entities = SeedData.initialProducts.map { ProductEntity.fromDomainModel(it) }
-            productDao.insertProducts(entities)
-        }
+        productDao.deleteProducts(SeedData.retiredProductIds.toList())
+        val entities = SeedData.initialProducts.map { ProductEntity.fromDomainModel(it) }
+        productDao.insertProducts(entities)
     }
 }

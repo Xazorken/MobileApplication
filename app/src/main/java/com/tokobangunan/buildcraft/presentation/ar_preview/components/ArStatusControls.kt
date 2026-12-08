@@ -108,8 +108,8 @@ internal val WallNotFoundNotice = ArNotice(
 
 internal val ArCoreIntroNotice = ArNotice(
     title = "Mode AR aktif",
-    body = "Dinding dan lantai kini dideteksi langsung oleh ARCore. Pratinjau cat, keramik, dan " +
-        "perabot 3D di atasnya sedang disiapkan; untuk sementara, lihat pratinjaunya di mode klasik.",
+    body = "Ketuk dinding untuk mengecat seluruh dinding, ketuk lantai untuk memasang keramik (nat " +
+        "lantai asli dibaca otomatis), atau taruh perabot 3D berukuran asli. Warna di layar tetap perkiraan.",
     primary = "Mode klasik",
     secondary = "Mengerti",
 )

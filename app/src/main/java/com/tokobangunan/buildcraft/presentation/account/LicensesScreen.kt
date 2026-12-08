@@ -32,7 +32,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.tokobangunan.buildcraft.data.local.SeedData
+import com.tokobangunan.buildcraft.data.local.SurfaceSeedData
 import com.tokobangunan.buildcraft.data.model.AssetSources
+import com.tokobangunan.buildcraft.data.model.Product
 import com.tokobangunan.buildcraft.data.model.FurnitureItem
 import com.tokobangunan.buildcraft.presentation.components.AppIcons
 import com.tokobangunan.buildcraft.presentation.components.AppTopBar
@@ -54,6 +56,8 @@ import com.tokobangunan.buildcraft.presentation.theme.TextSecondaryDs
 fun LicensesScreen(
     onBack: () -> Unit,
     furniture: List<FurnitureItem> = SeedData.initialFurniture,
+    // Satu baris per warna/keramik (lini Matt & Sheen berbagi kode warna dan halaman yang sama).
+    surfaces: List<Product> = (SurfaceSeedData.tiles + SurfaceSeedData.paints).distinctBy { it.colorCode ?: it.id },
 ) {
     val uriHandler = LocalUriHandler.current
     val openUrl: (String) -> Unit = { url -> runCatching { uriHandler.openUri(url) } }
@@ -68,7 +72,8 @@ fun LicensesScreen(
         ) {
             item {
                 Text(
-                    "BuildCraft AR memakai model 3D dan foto produk nyata dari dataset terbuka berikut. " +
+                    "BuildCraft AR memakai model 3D dan foto produk nyata dari dataset terbuka, serta data " +
+                        "warna cat dan spesifikasi keramik dari situs resmi produsen, berikut ini. " +
                         "Merek dan nama produk milik pemiliknya masing-masing; pemakaiannya tidak berarti " +
                         "ada dukungan atau kerja sama dengan pemilik merek.",
                     style = AppText.BodyS,
@@ -95,6 +100,15 @@ fun LicensesScreen(
                 )
             }
             items(furniture, key = { it.id }) { item -> AssetRow(item, onOpenUrl = openUrl) }
+            item {
+                Text(
+                    "Data cat & keramik (${surfaces.size}) • dicek ${SurfaceSeedData.CHECKED_ON}",
+                    style = AppText.TitleM,
+                    color = TextPrimaryDs,
+                    modifier = Modifier.padding(top = 8.dp).semantics { heading() }
+                )
+            }
+            items(surfaces, key = { "surface-" + it.id }) { product -> SurfaceDataRow(product, onOpenUrl = openUrl) }
         }
     }
 }
@@ -124,8 +138,8 @@ private fun SourceCard(source: AssetSources.Info, onOpenUrl: (String) -> Unit) {
         LabeledText("Kredit", source.requiredCredit)
         LabeledText("Perubahan", source.modifications)
         LabeledText("Catatan", source.notes)
-        LinkRow("Teks lisensi ${source.license}", source.licenseUrl, onOpenUrl)
-        LinkRow("Halaman dataset", source.url, onOpenUrl)
+        source.licenseUrl?.let { LinkRow("Teks lisensi ${source.license}", it, onOpenUrl) }
+        LinkRow(if (source.licenseUrl != null) "Halaman dataset" else "Halaman sumber resmi", source.url, onOpenUrl)
     }
 }
 
@@ -172,5 +186,35 @@ private fun AssetRow(item: FurnitureItem, onOpenUrl: (String) -> Unit) {
         item.modelAsset?.let { Text("File: assets/$it", style = AppText.Caption, color = TextSecondaryDs) }
         item.attributionText?.let { Text(it, style = AppText.Caption, color = TextSecondaryDs) }
         item.productUrl?.let { url -> LinkRow("Halaman produk asli", url, onOpenUrl) }
+    }
+}
+
+@Composable
+private fun SurfaceDataRow(product: Product, onOpenUrl: (String) -> Unit) {
+    val source = AssetSources.byKey(product.assetSource)
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(Surface)
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(3.dp)
+    ) {
+        val title = if (product.colorCode != null) {
+            "Jotun ${product.name.substringAfter("— ")} • ${product.colorHex.uppercase()}"
+        } else {
+            product.name
+        }
+        Text(title, style = AppText.LabelM, color = TextPrimaryDs)
+        Text(
+            (if (product.colorCode != null) "Kode warna ${product.colorCode} • Majestic True Beauty Matt/Sheen" else "Kode ${product.sku}") +
+                " • ${source?.name ?: "sumber PERLU DIVERIFIKASI"}",
+            style = AppText.Caption,
+            color = TextSecondaryDs
+        )
+        if (product.colorCode == null) {
+            Text("Tekstur di AR: ilustrasi – bukan produk asli", style = AppText.Caption, color = TextSecondaryDs)
+        }
+        product.productUrl?.let { url -> LinkRow("Halaman resmi", url, onOpenUrl) }
     }
 }

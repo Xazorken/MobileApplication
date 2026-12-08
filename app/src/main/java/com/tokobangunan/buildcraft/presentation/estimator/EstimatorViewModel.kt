@@ -30,7 +30,11 @@ data class EstimatorInputState(
     val selectedProduct: Product = SeedData.initialProducts.first(),
     val estimationResult: EstimationResult? = null,
     val saveProjectSuccess: Boolean = false,
-    val addToCartSuccess: Boolean = false
+    val addToCartSuccess: Boolean = false,
+    /** Luas terukur dari bidang ARCore (m²); null = pakai panjang × lebar × tinggi yang diisi. */
+    val arAreaM2: Double? = null,
+    /** Keterangan asal luas AR, mis. "2 dinding dicat di AR". */
+    val arAreaLabel: String? = null
 )
 
 class EstimatorViewModel(
@@ -59,29 +63,52 @@ class EstimatorViewModel(
             it.copy(
                 lengthMText = String.format("%.2f", length).replace(",", "."),
                 widthMText = String.format("%.2f", width).replace(",", "."),
-                heightMText = String.format("%.2f", height).replace(",", ".")
+                heightMText = String.format("%.2f", height).replace(",", "."),
+                arAreaM2 = null,
+                arAreaLabel = null
             )
         }
         recalculate()
     }
 
+    /**
+     * Luas dari AR (dinding yang dicat / lantai yang dipasangi keramik) dikirim ke Estimator.
+     * Kalkulasi memakai luas ini sampai pengguna mengubah ukuran manual atau menekan "Pakai ukuran manual".
+     */
+    fun setArArea(product: Product, areaM2: Double, label: String, wastePercentage: Double? = null) {
+        _state.update {
+            it.copy(
+                selectedProduct = product,
+                arAreaM2 = areaM2,
+                arAreaLabel = label,
+                wastePercentage = wastePercentage ?: it.wastePercentage
+            )
+        }
+        recalculate()
+    }
+
+    fun clearArArea() {
+        _state.update { it.copy(arAreaM2 = null, arAreaLabel = null) }
+        recalculate()
+    }
+
     fun onLengthChanged(text: String) {
-        _state.update { it.copy(lengthMText = text) }
+        _state.update { it.copy(lengthMText = text, arAreaM2 = null, arAreaLabel = null) }
         recalculate()
     }
 
     fun onWidthChanged(text: String) {
-        _state.update { it.copy(widthMText = text) }
+        _state.update { it.copy(widthMText = text, arAreaM2 = null, arAreaLabel = null) }
         recalculate()
     }
 
     fun onHeightChanged(text: String) {
-        _state.update { it.copy(heightMText = text) }
+        _state.update { it.copy(heightMText = text, arAreaM2 = null, arAreaLabel = null) }
         recalculate()
     }
 
     fun onDoorWindowChanged(text: String) {
-        _state.update { it.copy(doorWindowAreaM2Text = text) }
+        _state.update { it.copy(doorWindowAreaM2Text = text, arAreaM2 = null, arAreaLabel = null) }
         recalculate()
     }
 
@@ -103,7 +130,15 @@ class EstimatorViewModel(
         val doorWindow = s.doorWindowAreaM2Text.toDoubleOrNull() ?: 0.0
 
         val product = s.selectedProduct
-        val result = if (product.category == Category.CAT_INTERIOR || product.category == Category.CAT_EKSTERIOR) {
+        val isPaint = product.category == Category.CAT_INTERIOR || product.category == Category.CAT_EKSTERIOR
+        val arArea = s.arAreaM2
+        val result = if (arArea != null) {
+            if (isPaint) {
+                MaterialEstimatorEngine.calculatePaintForArea(product, arArea, s.coats, areaSource = s.arAreaLabel)
+            } else {
+                MaterialEstimatorEngine.calculateTileForArea(product, arArea, s.wastePercentage, areaSource = s.arAreaLabel)
+            }
+        } else if (isPaint) {
             MaterialEstimatorEngine.calculatePaint(
                 product = product,
                 lengthM = length,
@@ -154,6 +189,8 @@ class EstimatorViewModel(
 
     fun addEstimationToCart() {
         val res = _state.value.estimationResult ?: return
+        // Jumlah kemasan atau harga belum terverifikasi → tidak masuk keranjang (total akan salah).
+        if (!res.unitsKnown || !res.priceVerified || res.unitsRequired <= 0) return
         viewModelScope.launch {
             cartRepository.addToCart(
                 product = res.product,

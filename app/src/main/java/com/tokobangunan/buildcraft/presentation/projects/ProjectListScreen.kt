@@ -95,8 +95,16 @@ private data class RoomDesign(
 ) {
     val floorAreaM2: Double get() = lines.maxOf { it.lengthM * it.widthM }
     val savedAt: Long get() = lines.maxOf { it.createdAt }
-    val total: Double get() = lines.sumOf { it.estimatedTotalCost }
+    /** Hanya baris berharga terverifikasi yang dijumlahkan (lihat [isPriced]). */
+    val total: Double get() = lines.filter { it.isPriced }.sumOf { it.estimatedTotalCost }
+    val unpricedCount: Int get() = lines.count { !it.isPriced }
 }
+
+/**
+ * Baris desain dengan jumlah kemasan & harga terverifikasi. Produk nyata yang harga atau isi
+ * kemasannya belum diverifikasi disimpan dengan biaya 0 dan tidak boleh tampil sebagai "Rp 0".
+ */
+private val ProjectEntity.isPriced: Boolean get() = estimatedTotalCost > 0.0 && unitsRequired > 0
 
 private enum class DesignSection(val title: String, val icon: ImageVector) {
     CAT("CAT DINDING", AppIcons.Paint),
@@ -232,7 +240,9 @@ fun ProjectListScreen(
                 design = design,
                 onFindInStore = onFindInStore,
                 onAddToCart = {
-                    val pairs = design.lines.mapNotNull { p -> products[p.productId]?.let { p to it } }
+                    val pairs = design.lines
+                        .filter { it.isPriced }
+                        .mapNotNull { p -> products[p.productId]?.takeIf { it.hasVerifiedPrice }?.let { p to it } }
                     if (pairs.isNotEmpty()) onAddToCart(pairs)
                 },
                 modifier = Modifier
@@ -246,8 +256,14 @@ fun ProjectListScreen(
 
 private fun RoomDesign.shareText(): String = buildString {
     appendLine("Desain $roomName — $projectName")
-    lines.forEach { appendLine("• ${it.productName}: ${it.unitsRequired} × ${formatRupiah(it.unitPrice)}") }
+    lines.forEach {
+        appendLine(
+            if (it.isPriced) "• ${it.productName}: ${it.unitsRequired} × ${formatRupiah(it.unitPrice)}"
+            else "• ${it.productName}: harga/kemasan perlu diverifikasi"
+        )
+    }
     append("Total estimasi: ${formatRupiah(total)}")
+    if (unpricedCount > 0) append(" (+$unpricedCount item belum berharga)")
 }
 
 @Composable
@@ -276,7 +292,9 @@ private fun RoomSnapshot(design: RoomDesign) {
             Text(design.roomName, style = AppText.DisplayM, color = TextOnDark, maxLines = 1, overflow = TextOverflow.Ellipsis)
             val date = SimpleDateFormat("d MMM yyyy", idLocale).format(Date(design.savedAt))
             Text(
-                String.format(idLocale, "%.1f m² • disimpan %s", design.floorAreaM2, date),
+                // Desain dari AR menyimpan luas bidang, bukan panjang × lebar ruangan.
+                if (design.floorAreaM2 > 0) String.format(idLocale, "%.1f m² • disimpan %s", design.floorAreaM2, date)
+                else "Luas dari AR • disimpan $date",
                 style = AppText.Caption,
                 color = TextOnDark
             )
@@ -321,11 +339,16 @@ private fun SectionCard(
                     Text(line.productName, style = AppText.LabelM, color = TextPrimaryDs, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     val unit = product?.unitLabel?.lowercase(idLocale) ?: "unit"
                     Text(
-                        "${line.unitsRequired} $unit × ${formatRupiah(line.unitPrice)}",
-                        style = AppText.Caption, color = TextSecondaryDs, maxLines = 1
+                        if (line.isPriced) "${line.unitsRequired} $unit × ${formatRupiah(line.unitPrice)}"
+                        else line.notes.substringBefore(" | ").ifBlank { "Harga/kemasan perlu diverifikasi" },
+                        style = AppText.Caption, color = TextSecondaryDs, maxLines = 1, overflow = TextOverflow.Ellipsis
                     )
                 }
-                Text(formatRupiahShort(line.estimatedTotalCost), style = AppText.LabelM, color = TextPrimaryDs)
+                Text(
+                    if (line.isPriced) formatRupiahShort(line.estimatedTotalCost) else "Cek harga",
+                    style = AppText.LabelM,
+                    color = if (line.isPriced) TextPrimaryDs else TextSecondaryDs
+                )
                 AppIconButton(
                     icon = AppIcons.Trash,
                     contentDescription = "Hapus ${line.productName}",
@@ -417,7 +440,14 @@ private fun TotalCard(
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("Total estimasi", style = AppText.Caption, color = TextOnDark)
-                Text(formatRupiahShort(design.total), style = AppText.DisplayL, color = TextOnDark)
+                if (design.unpricedCount < design.lines.size) {
+                    Text(formatRupiahShort(design.total), style = AppText.DisplayL, color = TextOnDark)
+                } else {
+                    Text("Harga perlu diverifikasi", style = AppText.TitleM, color = TextOnDark)
+                }
+                if (design.unpricedCount > 0 && design.unpricedCount < design.lines.size) {
+                    Text("+${design.unpricedCount} item belum berharga", style = AppText.Caption, color = TextOnDark)
+                }
             }
             val categories = design.lines.map { DesignSection.of(it) }.distinct().size
             Text("${design.lines.size} item • $categories kategori", style = AppText.Caption, color = TextOnDark)

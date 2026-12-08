@@ -244,6 +244,20 @@ fun AppNavigation(
                         estimatorViewModel.selectProduct(product)
                         estimatorViewModel.setDimensions(length, width)
                         navController.navigate(Screen.Estimator.route)
+                    },
+                    // Luas bidang ARCore (dinding dicat / lantai berkeramik) dipakai langsung oleh Estimator.
+                    onTransferArArea = { product, area, label, waste ->
+                        estimatorViewModel.setArArea(product, area, label, waste)
+                        navController.navigate(Screen.Estimator.route)
+                    },
+                    onAddArDesign = { lines, waste, label ->
+                        // Satu baris Desain Ruangan per produk (accent wall = beberapa warna).
+                        lines.forEach { (product, area) ->
+                            estimatorViewModel.setArArea(product, area, label, waste)
+                            estimatorViewModel.saveAsProject("Desain AR", arState.detectedRoom.displayName)
+                        }
+                        Toast.makeText(context, "Ditambahkan ke Desain Ruangan", Toast.LENGTH_SHORT).show()
+                        navController.navigate(Screen.Projects.route)
                     }
                 )
             }

@@ -36,4 +36,7 @@ interface ProductDao {
 
     @Query("SELECT COUNT(*) FROM products")
     suspend fun getProductCount(): Int
+
+    @Query("DELETE FROM products WHERE id IN (:ids)")
+    suspend fun deleteProducts(ids: List<String>)
 }

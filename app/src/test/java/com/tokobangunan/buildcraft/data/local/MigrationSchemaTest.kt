@@ -14,19 +14,42 @@ import java.io.File
  */
 class MigrationSchemaTest {
 
-    private val schema: JsonObject by lazy {
-        val file = File("schemas/com.tokobangunan.buildcraft.data.local.AppDatabase/3.json")
-        assertTrue("Skema Room v3 belum diekspor: ${file.absolutePath}", file.isFile)
-        JsonParser.parseString(file.readText()).asJsonObject.getAsJsonObject("database")
+    private fun load(version: Int): JsonObject {
+        val file = File("schemas/com.tokobangunan.buildcraft.data.local.AppDatabase/$version.json")
+        assertTrue("Skema Room v$version belum diekspor: ${file.absolutePath}", file.isFile)
+        return JsonParser.parseString(file.readText()).asJsonObject.getAsJsonObject("database")
     }
 
-    private fun entity(table: String): JsonObject =
-        schema.getAsJsonArray("entities").map { it.asJsonObject }
+    private val schema: JsonObject by lazy { load(3) }
+    private val schemaV4: JsonObject by lazy { load(4) }
+
+    private fun entity(table: String, db: JsonObject = schema): JsonObject =
+        db.getAsJsonArray("entities").map { it.asJsonObject }
             .first { it.get("tableName").asString == table }
 
     @Test
-    fun `schema version is 3`() {
+    fun `schema versions are 3 and 4`() {
         assertEquals(3, schema.get("version").asInt)
+        assertEquals(4, schemaV4.get("version").asInt)
+    }
+
+    @Test
+    fun `product columns added by migration 3 to 4 match the v4 entity`() {
+        val v3 = entity("products").getAsJsonArray("fields").map { it.asJsonObject.get("columnName").asString }.toSet()
+        val fields = entity("products", schemaV4).getAsJsonArray("fields").map { it.asJsonObject }
+            .associateBy { it.get("columnName").asString }
+        val added = Migrations.PRODUCT_COLUMNS_ADDED_V4.associateBy { it.substringAfter('`').substringBefore('`') }
+        assertEquals(v3 + added.keys, fields.keys)
+        added.forEach { (name, definition) ->
+            val field = fields.getValue(name)
+            assertEquals(name, field.get("affinity").asString, definition.substringAfter("` ").substringBefore(' '))
+            assertEquals(name, field.get("notNull")?.asBoolean ?: false, definition.contains("NOT NULL"))
+            assertEquals(name, field.get("defaultValue")?.asString, null)
+        }
+        // Tabel lain tidak berubah di v4 → migrasi cukup ALTER TABLE products.
+        listOf("furniture_items", "projects", "cart_items", "orders").forEach { table ->
+            assertEquals(table, entity(table).get("createSql").asString, entity(table, schemaV4).get("createSql").asString)
+        }
     }
 
     @Test

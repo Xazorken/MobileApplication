@@ -21,5 +21,16 @@ data class EstimationResult(
     val groutOrPrimerCost: Double = 0.0,    // Biaya tambahan nat / primer
     val estimatedTotalCost: Double,         // Total estimasi transparan
     val coats: Int = 2,                     // Jumlah lapisan cat (khusus cat)
-    val breakdownNote: String
+    val breakdownNote: String,
+    // Fase 4–5: data yang belum ada di sumber resmi tidak ditebak.
+    /** false = isi kemasan (ukuran kaleng / isi per dus) PERLU DIVERIFIKASI; [unitsRequired] = 0. */
+    val unitsKnown: Boolean = true,
+    /** false = harga belum dicek; semua angka Rupiah di hasil ini tidak boleh ditampilkan. */
+    val priceVerified: Boolean = true,
+    /** Kebutuhan cat dalam liter dari daya sebar resmi (null = daya sebar tidak diketahui). */
+    val litersRequired: Double? = null,
+    /** Kebutuhan keping keramik dari ukuran resmi (null = ukuran tidak diketahui). */
+    val piecesRequired: Int? = null,
+    /** Asal luas, mis. "Bidang AR" (null = dari panjang × lebar × tinggi yang diisi). */
+    val areaSource: String? = null
 )

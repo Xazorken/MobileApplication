@@ -28,7 +28,7 @@ import kotlinx.coroutines.launch
         OrderEntity::class,
         FurnitureEntity::class
     ],
-    version = 3,
+    version = 4,
     exportSchema = true
 )
 @TypeConverters(Converters::class)
