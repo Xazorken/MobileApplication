@@ -1,5 +1,8 @@
 package com.tokobangunan.buildcraft.presentation.ar_preview.components
 
+import com.tokobangunan.buildcraft.presentation.components.AppIcons
+import com.tokobangunan.buildcraft.presentation.components.PillButtonStyle
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -76,6 +79,8 @@ internal fun ARTilePanel(
     onAddToDesign: () -> Unit,
     modifier: Modifier = Modifier,
     arControls: (@Composable ColumnScope.() -> Unit)? = null,
+    /** Fase 6: buka link beli keramik terpilih (null = tombol disembunyikan). */
+    onBuy: (() -> Unit)? = null,
 ) {
     var family by rememberSaveable { mutableStateOf<TileFamily?>(null) }
     var kind by rememberSaveable { mutableStateOf<TileKind?>(null) }
@@ -169,12 +174,24 @@ internal fun ARTilePanel(
             EstimateBanner(text = tileEstimateText(estimate, isMeasured), onClick = onOpenEstimator)
         }
 
-        PrimaryButton(
-            label = "Tambah ke Desain Ruangan",
-            onClick = onAddToDesign,
-            enabled = selected != null,
-            modifier = Modifier.fillMaxWidth()
-        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (onBuy != null) {
+                PrimaryButton(
+                    label = "Beli",
+                    icon = AppIcons.Bag,
+                    onClick = onBuy,
+                    enabled = selected != null,
+                    style = PillButtonStyle.Secondary,
+                    contentPadding = PaddingValues(horizontal = 16.dp),
+                )
+            }
+            PrimaryButton(
+                label = if (onBuy != null) "Tambah ke Desain" else "Tambah ke Desain Ruangan",
+                onClick = onAddToDesign,
+                enabled = selected != null,
+                modifier = Modifier.weight(1f)
+            )
+        }
     }
 }
 

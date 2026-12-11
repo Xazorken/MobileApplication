@@ -10,6 +10,22 @@
          Meta-data com.google.ar.core="optional" sudah disumbang oleh library arsceneview. -->
     <uses-feature android:name="android.hardware.camera.ar" android:required="false" />
 
+    <!-- Fase 6: toko terdekat. Opsional — aplikasi tetap bisa dipakai bila izin ditolak.
+         Presisi atau perkiraan sama-sama cukup (pencarian toko dalam radius 10 km). -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <!-- Places SDK memanggil Google Places API (New) lewat internet. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-feature android:name="android.hardware.location" android:required="false" />
+    <uses-feature android:name="android.hardware.location.gps" android:required="false" />
+
+    <!-- Android 11+: agar Custom Tabs bisa menemukan browser yang mendukungnya. -->
+    <queries>
+        <intent>
+            <action android:name="android.support.customtabs.action.CustomTabsService" />
+        </intent>
+    </queries>
+
     <application
         android:name=".BuildCraftApplication"
         android:allowBackup="true"

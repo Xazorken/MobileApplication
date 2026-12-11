@@ -29,3 +29,6 @@ output-metadata.json
 
 # OS
 Thumbs.db
+
+# API key (Fase 6) — jangan pernah commit
+secrets.properties

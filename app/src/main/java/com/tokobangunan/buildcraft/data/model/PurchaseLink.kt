@@ -1,10 +1,12 @@
 package com.tokobangunan.buildcraft.data.model
 
 /**
- * Tautan pembelian sebuah produk. Link pertama selalu halaman produk resmi (productUrl);
- * link pencarian "produk serupa" di toko lokal ditambahkan di Fase 6.
+ * Tautan pembelian sebuah produk. Link resmi (halaman produk) disimpan di Room; link pencarian
+ * "produk serupa" ([similar] = true) di situs resmi toko dibuat saat ditampilkan
+ * (lihat `domain.store.PurchaseLinkBuilder`). JSON lama tanpa [similar] terbaca sebagai false.
  */
 data class PurchaseLink(
     val storeName: String,
-    val url: String
+    val url: String,
+    val similar: Boolean = false,
 )

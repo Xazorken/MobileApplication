@@ -1,5 +1,13 @@
 package com.tokobangunan.buildcraft.presentation.scanner
 
+import com.tokobangunan.buildcraft.presentation.theme.TextOnDark
+import com.tokobangunan.buildcraft.presentation.theme.TextSecondaryDs
+import com.tokobangunan.buildcraft.presentation.theme.TextPrimaryDs
+import com.tokobangunan.buildcraft.presentation.theme.Surface
+import com.tokobangunan.buildcraft.presentation.theme.Canvas
+import com.tokobangunan.buildcraft.presentation.theme.Success
+import com.tokobangunan.buildcraft.presentation.theme.ForestInk
+import com.tokobangunan.buildcraft.presentation.theme.Forest
 import com.tokobangunan.buildcraft.presentation.components.priceLabel
 import android.view.ViewGroup
 import androidx.camera.core.CameraSelector
@@ -59,9 +67,6 @@ import com.tokobangunan.buildcraft.data.model.Product
 import com.tokobangunan.buildcraft.domain.mlkit.BarcodeScannerAnalyzer
 import com.tokobangunan.buildcraft.domain.mlkit.TextRecognizerAnalyzer
 import com.tokobangunan.buildcraft.domain.model.ScanType
-import com.tokobangunan.buildcraft.presentation.theme.AmberPrimary
-import com.tokobangunan.buildcraft.presentation.theme.NavyBackground
-import com.tokobangunan.buildcraft.presentation.theme.SlateCard
 import java.text.NumberFormat
 import java.util.Locale
 import java.util.concurrent.Executors
@@ -129,7 +134,7 @@ fun ScannerScreen(
             modifier = Modifier
                 .align(Alignment.Center)
                 .size(260.dp, 180.dp)
-                .border(2.dp, AmberPrimary, RoundedCornerShape(16.dp))
+                .border(2.dp, ForestInk, RoundedCornerShape(16.dp))
         )
 
         // 3. Top Mode Selector: Barcode vs OCR
@@ -139,19 +144,19 @@ fun ScannerScreen(
                 .statusBarsPadding()
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             shape = RoundedCornerShape(16.dp),
-            colors = CardDefaults.cardColors(containerColor = SlateCard.copy(alpha = 0.92f))
+            colors = CardDefaults.cardColors(containerColor = Surface.copy(alpha = 0.92f))
         ) {
             Column(modifier = Modifier.padding(14.dp)) {
                 Text(
                     text = "ML Kit Scanner Utilitas",
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Bold,
-                    color = Color.White
+                    color = TextPrimaryDs
                 )
                 Text(
                     text = "Arahkan kamera ke kemasan cat atau dus keramik di toko bangunan",
                     fontSize = 11.sp,
-                    color = Color(0xFF94A3B8)
+                    color = TextSecondaryDs
                 )
 
                 Spacer(modifier = Modifier.height(10.dp))
@@ -163,10 +168,10 @@ fun ScannerScreen(
                         label = { Text("Barcode & QR Code") },
                         leadingIcon = { Icon(Icons.Default.QrCodeScanner, contentDescription = null, modifier = Modifier.size(16.dp)) },
                         colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = AmberPrimary,
-                            selectedLabelColor = NavyBackground,
-                            containerColor = NavyBackground,
-                            labelColor = Color.White
+                            selectedContainerColor = Forest,
+                            selectedLabelColor = TextOnDark,
+                            containerColor = Canvas,
+                            labelColor = TextPrimaryDs
                         )
                     )
 
@@ -176,10 +181,10 @@ fun ScannerScreen(
                         label = { Text("OCR Label Produk") },
                         leadingIcon = { Icon(Icons.Default.DocumentScanner, contentDescription = null, modifier = Modifier.size(16.dp)) },
                         colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = AmberPrimary,
-                            selectedLabelColor = NavyBackground,
-                            containerColor = NavyBackground,
-                            labelColor = Color.White
+                            selectedContainerColor = Forest,
+                            selectedLabelColor = TextOnDark,
+                            containerColor = Canvas,
+                            labelColor = TextPrimaryDs
                         )
                     )
                 }
@@ -195,7 +200,7 @@ fun ScannerScreen(
                     .navigationBarsPadding()
                     .padding(16.dp),
                 shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(containerColor = SlateCard)
+                colors = CardDefaults.cardColors(containerColor = Surface)
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Row(
@@ -207,10 +212,10 @@ fun ScannerScreen(
                             text = "✓ Produk Teridentifikasi",
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Bold,
-                            color = Color(0xFF06D6A0)
+                            color = Success
                         )
                         IconButton(onClick = { viewModel.dismissResult() }, modifier = Modifier.size(24.dp)) {
-                            Icon(Icons.Default.Close, contentDescription = "Tutup", tint = Color.Gray)
+                            Icon(Icons.Default.Close, contentDescription = "Tutup", tint = TextSecondaryDs)
                         }
                     }
 
@@ -220,12 +225,12 @@ fun ScannerScreen(
                         text = product.name,
                         fontSize = 17.sp,
                         fontWeight = FontWeight.Bold,
-                        color = Color.White
+                        color = TextPrimaryDs
                     )
                     Text(
                         text = "${product.brand} • " + if (product.hasVerifiedPrice) "${currencyFormatter.format(product.price)} / ${product.unitLabel}" else product.priceLabel(),
                         fontSize = 13.sp,
-                        color = AmberPrimary,
+                        color = ForestInk,
                         fontWeight = FontWeight.SemiBold
                     )
 
@@ -244,7 +249,7 @@ fun ScannerScreen(
                             enabled = product.hasVerifiedPrice,
                             modifier = Modifier.weight(1f),
                             shape = RoundedCornerShape(10.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = AmberPrimary, contentColor = NavyBackground)
+                            colors = ButtonDefaults.buttonColors(containerColor = Forest, contentColor = TextOnDark)
                         ) {
                             Icon(Icons.Default.AddShoppingCart, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(4.dp))
@@ -255,7 +260,7 @@ fun ScannerScreen(
                             onClick = { onProductFoundInAR(product) },
                             modifier = Modifier.weight(1f),
                             shape = RoundedCornerShape(10.dp),
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White)
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = TextPrimaryDs)
                         ) {
                             Icon(Icons.Default.Visibility, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(4.dp))
@@ -266,7 +271,7 @@ fun ScannerScreen(
                             onClick = { onProductFoundInEstimator(product) },
                             modifier = Modifier.weight(1f),
                             shape = RoundedCornerShape(10.dp),
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFF38BDF8))
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = ForestInk)
                         ) {
                             Icon(Icons.Default.Calculate, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(4.dp))
@@ -288,7 +293,7 @@ fun ScannerScreen(
             ) {
                 Text(
                     text = msg,
-                    color = Color.White,
+                    color = TextOnDark,
                     fontSize = 12.sp,
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
                 )

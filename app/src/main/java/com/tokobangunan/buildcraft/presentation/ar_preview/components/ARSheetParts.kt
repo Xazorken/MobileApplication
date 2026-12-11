@@ -1,5 +1,13 @@
 package com.tokobangunan.buildcraft.presentation.ar_preview.components
 
+import com.tokobangunan.buildcraft.presentation.theme.ForestInk
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.animation.animateContentSize
@@ -47,10 +55,11 @@ import com.tokobangunan.buildcraft.presentation.theme.TextSecondaryDs
 import com.tokobangunan.buildcraft.presentation.theme.softShadow
 
 private val SheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+private const val DRAG_THRESHOLD_PX = 40f
 
 /**
  * Bottom sheet putih Figma (radius atas 28, padding 20, jarak 14).
- * Pegangan di atas bisa diketuk untuk menciutkan agar kamera lebih lega.
+ * Pegangan di atas bisa diketuk atau ditarik untuk menciutkan (peek) agar kamera lebih lega.
  */
 @Composable
 internal fun ARBottomSheet(
@@ -71,14 +80,26 @@ internal fun ARBottomSheet(
             .animateContentSize(),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
+        // Fase 7: pegangan bisa diketuk ATAU ditarik (atas = buka, bawah = ciutkan/peek).
+        var dragTotal by remember { mutableFloatStateOf(0f) }
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(28.dp)
+                .height(36.dp)
+                .draggable(
+                    state = rememberDraggableState { dragTotal += it },
+                    orientation = Orientation.Vertical,
+                    onDragStarted = { dragTotal = 0f },
+                    onDragStopped = {
+                        if ((dragTotal > DRAG_THRESHOLD_PX && expanded) || (dragTotal < -DRAG_THRESHOLD_PX && !expanded)) {
+                            onToggleExpanded()
+                        }
+                    },
+                )
                 .clickable(role = Role.Button, onClick = onToggleExpanded)
                 .semantics {
                     contentDescription = "Panel material"
-                    stateDescription = if (expanded) "Terbuka, ketuk untuk menciutkan" else "Tertutup, ketuk untuk membuka"
+                    stateDescription = if (expanded) "Terbuka, ketuk atau tarik ke bawah untuk menciutkan" else "Ciut, ketuk atau tarik ke atas untuk membuka"
                 },
             contentAlignment = Alignment.Center
         ) {
@@ -173,7 +194,7 @@ internal fun SegmentedPill(
                     label,
                     style = AppText.Caption,
                     color = when {
-                        sel -> Forest
+                        sel -> ForestInk
                         enabled -> TextSecondaryDs
                         else -> TextSecondaryDs.copy(alpha = 0.4f)
                     },

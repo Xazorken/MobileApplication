@@ -1,5 +1,15 @@
 package com.tokobangunan.buildcraft.presentation.projects
 
+import com.tokobangunan.buildcraft.presentation.theme.LightPalette
+import com.tokobangunan.buildcraft.presentation.theme.ForestInk
+import com.tokobangunan.buildcraft.data.model.FurnitureItem
+import com.tokobangunan.buildcraft.presentation.stores.StoreFilter
+import com.tokobangunan.buildcraft.presentation.stores.PurchaseLinksSheet
+import com.tokobangunan.buildcraft.domain.store.StoreKind
+import com.tokobangunan.buildcraft.domain.store.PurchaseLinkBuilder
+import com.tokobangunan.buildcraft.domain.store.NearbyStore
+import com.tokobangunan.buildcraft.domain.design.RoomSummaryBuilder
+import com.tokobangunan.buildcraft.domain.design.DesignKind
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -93,7 +103,10 @@ private data class RoomDesign(
     val roomName: String,
     val lines: List<ProjectEntity>,
 ) {
-    val floorAreaM2: Double get() = lines.maxOf { it.lengthM * it.widthM }
+    /** Luas ruangan dari baris material (ukuran perabot bukan luas ruangan). */
+    val floorAreaM2: Double get() = lines
+        .filter { DesignKind.ofCategory(it.productCategory) != DesignKind.PERABOTAN }
+        .maxOfOrNull { it.lengthM * it.widthM } ?: 0.0
     val savedAt: Long get() = lines.maxOf { it.createdAt }
     /** Hanya baris berharga terverifikasi yang dijumlahkan (lihat [isPriced]). */
     val total: Double get() = lines.filter { it.isPriced }.sumOf { it.estimatedTotalCost }
@@ -109,13 +122,15 @@ private val ProjectEntity.isPriced: Boolean get() = estimatedTotalCost > 0.0 && 
 private enum class DesignSection(val title: String, val icon: ImageVector) {
     CAT("CAT DINDING", AppIcons.Paint),
     KERAMIK("KERAMIK", AppIcons.Tiles),
+    PERABOTAN("PERABOTAN", AppIcons.Sofa),
     LAINNYA("MATERIAL LAIN", AppIcons.Layers);
 
     companion object {
-        fun of(project: ProjectEntity) = when {
-            project.productCategory.startsWith("Cat", ignoreCase = true) -> CAT
-            project.productCategory.startsWith("Keramik", ignoreCase = true) -> KERAMIK
-            else -> LAINNYA
+        fun of(project: ProjectEntity) = when (DesignKind.ofCategory(project.productCategory)) {
+            DesignKind.CAT -> CAT
+            DesignKind.KERAMIK -> KERAMIK
+            DesignKind.PERABOTAN -> PERABOTAN
+            DesignKind.LAINNYA -> LAINNYA
         }
     }
 }
@@ -146,8 +161,22 @@ fun ProjectListScreen(
     onBack: () -> Unit,
     placedFurniture: List<PlacedFurniture> = emptyList(),
     onOpenArFurniture: () -> Unit = {},
+    /** Fase 7: simpan perabot sesi AR ke desain (baris "Perabotan"). */
+    onSaveArFurniture: () -> Unit = {},
+    /** Semua perabot katalog — untuk foto & link beli baris perabot tersimpan. */
+    furnitureCatalog: List<FurnitureItem> = emptyList(),
+    nearbyStores: List<NearbyStore> = emptyList(),
+    onNeedStores: (StoreKind) -> Unit = {},
+    onOpenStores: (StoreFilter) -> Unit = {},
 ) {
     val projects by viewModel.projects.collectAsState()
+    var buyLine by remember { mutableStateOf<ProjectEntity?>(null) }
+    val furnitureById = remember(furnitureCatalog) { furnitureCatalog.associateBy { it.id } }
+    // Perabot AR yang belum ada di desain tersimpan → tampilkan kartu sesi dengan tombol Simpan.
+    val savedFurnitureIds = remember(projects) {
+        projects.filter { DesignKind.ofCategory(it.productCategory) == DesignKind.PERABOTAN }.map { it.productId }.toSet()
+    }
+    val unsavedPlaced = placedFurniture.filter { it.item.id !in savedFurnitureIds }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
@@ -182,17 +211,26 @@ fun ProjectListScreen(
                 if (design != null) {
                     AppIconButton(
                         icon = AppIcons.Share, contentDescription = "Bagikan desain",
-                        onClick = { Intents.shareText(context, design.shareText()) },
+                        onClick = {
+                            Intents.shareText(
+                                context,
+                                RoomSummaryBuilder.shareText(
+                                    "Desain ${design.roomName} — ${design.projectName}",
+                                    RoomSummaryBuilder.fromProjects(design.lines),
+                                ) { formatRupiah(it) }
+                            )
+                        },
                         style = IconButtonStyle.Light, size = 42.dp
                     )
                 }
             }
 
             if (design == null) {
-                if (placedFurniture.isNotEmpty()) {
+                if (unsavedPlaced.isNotEmpty()) {
                     PlacedFurnitureCard(
-                        placed = placedFurniture,
+                        placed = unsavedPlaced,
                         onOpenAr = onOpenArFurniture,
+                        onSave = onSaveArFurniture,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
                     )
                 }
@@ -226,13 +264,31 @@ fun ProjectListScreen(
                         section = section,
                         lines = lines,
                         products = products,
+                        furnitureById = furnitureById,
+                        onOpenLinks = { line ->
+                            buyLine = line
+                            onNeedStores(if (section == DesignSection.PERABOTAN) StoreKind.FURNITUR else StoreKind.BAHAN)
+                        },
                         onDelete = { project -> scope.launch { viewModel.deleteProject(project) } }
                     )
                 }
-                if (placedFurniture.isNotEmpty()) {
-                    PlacedFurnitureCard(placed = placedFurniture, onOpenAr = onOpenArFurniture)
+                if (unsavedPlaced.isNotEmpty()) {
+                    PlacedFurnitureCard(placed = unsavedPlaced, onOpenAr = onOpenArFurniture, onSave = onSaveArFurniture)
                 }
             }
+        }
+
+        buyLine?.let { line ->
+            val item = furnitureById[line.productId]
+            val product = products[line.productId]
+            val links = item?.let(PurchaseLinkBuilder::forFurniture) ?: product?.let(PurchaseLinkBuilder::forProduct).orEmpty()
+            PurchaseLinksSheet(
+                productName = line.productName,
+                links = PurchaseLinkBuilder.rank(links, nearbyStores),
+                hasNearbyData = nearbyStores.any { it.chain != null },
+                onOpenStores = { onOpenStores(if (item != null) StoreFilter.FURNITUR else StoreFilter.BAHAN) },
+                onDismiss = { buyLine = null },
+            )
         }
 
         if (design != null) {
@@ -254,17 +310,6 @@ fun ProjectListScreen(
     }
 }
 
-private fun RoomDesign.shareText(): String = buildString {
-    appendLine("Desain $roomName — $projectName")
-    lines.forEach {
-        appendLine(
-            if (it.isPriced) "• ${it.productName}: ${it.unitsRequired} × ${formatRupiah(it.unitPrice)}"
-            else "• ${it.productName}: harga/kemasan perlu diverifikasi"
-        )
-    }
-    append("Total estimasi: ${formatRupiah(total)}")
-    if (unpricedCount > 0) append(" (+$unpricedCount item belum berharga)")
-}
 
 @Composable
 private fun RoomSnapshot(design: RoomDesign) {
@@ -307,6 +352,8 @@ private fun SectionCard(
     section: DesignSection,
     lines: List<ProjectEntity>,
     products: Map<String, Product>,
+    furnitureById: Map<String, FurnitureItem>,
+    onOpenLinks: (ProjectEntity) -> Unit,
     onDelete: (ProjectEntity) -> Unit,
 ) {
     Column(
@@ -323,21 +370,30 @@ private fun SectionCard(
         }
         lines.forEach { line ->
             val product = products[line.productId]
+            val furniture = furnitureById[line.productId]
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(Radius.md))
+                    // Fase 7: ketuk baris → link beli resmi + toko terdekat.
+                    .clickable(role = Role.Button, onClickLabel = "Lihat link beli ${line.productName}") { onOpenLinks(line) },
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Box(Modifier.size(40.dp).clip(RoundedCornerShape(Radius.sm))) {
-                    MaterialSwatch(
-                        colorHex = line.colorHex,
-                        texturePattern = product?.texturePattern,
-                        isTile = section == DesignSection.KERAMIK
-                    )
+                    if (furniture != null) {
+                        FurnitureImage(item = furniture, modifier = Modifier.size(40.dp), iconSize = 18.dp)
+                    } else {
+                        MaterialSwatch(
+                            colorHex = line.colorHex,
+                            texturePattern = product?.texturePattern,
+                            isTile = section == DesignSection.KERAMIK
+                        )
+                    }
                 }
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                     Text(line.productName, style = AppText.LabelM, color = TextPrimaryDs, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    val unit = product?.unitLabel?.lowercase(idLocale) ?: "unit"
+                    val unit = product?.unitLabel?.lowercase(idLocale) ?: if (furniture != null) "buah" else "unit"
                     Text(
                         if (line.isPriced) "${line.unitsRequired} $unit × ${formatRupiah(line.unitPrice)}"
                         else line.notes.substringBefore(" | ").ifBlank { "Harga/kemasan perlu diverifikasi" },
@@ -372,6 +428,7 @@ private fun SectionCard(
 private fun PlacedFurnitureCard(
     placed: List<PlacedFurniture>,
     onOpenAr: () -> Unit,
+    onSave: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val totals = PlacedFurnitureTotals.of(placed)
@@ -385,14 +442,23 @@ private fun PlacedFurnitureCard(
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(AppIcons.Sofa, contentDescription = null, tint = Sage600, modifier = Modifier.size(14.dp))
-            Text("Perabot di AR", style = AppText.Caption, color = Sage600, modifier = Modifier.weight(1f))
+            Text("Perabot di AR • belum disimpan", style = AppText.Caption, color = Sage600, modifier = Modifier.weight(1f))
             Text(
                 "Buka AR",
                 style = AppText.LabelM,
-                color = Forest,
+                color = ForestInk,
                 modifier = Modifier
                     .clip(Radius.Pill)
                     .clickable(role = Role.Button, onClickLabel = "Buka perabot di AR", onClick = onOpenAr)
+                    .padding(horizontal = 12.dp, vertical = 14.dp)
+            )
+            Text(
+                "Simpan",
+                style = AppText.LabelM,
+                color = ForestInk,
+                modifier = Modifier
+                    .clip(Radius.Pill)
+                    .clickable(role = Role.Button, onClickLabel = "Simpan perabot ke desain", onClick = onSave)
                     .padding(horizontal = 12.dp, vertical = 14.dp)
             )
         }
@@ -454,7 +520,8 @@ private fun TotalCard(
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             PillOnDark(
-                label = "Cari di Toko", icon = AppIcons.MapPin, fill = Surface, content = Forest,
+                // Di atas kartu forest: pil putih + teks hijau tua di semua tema (kontras tetap).
+                label = "Cari di Toko", icon = AppIcons.MapPin, fill = TextOnDark, content = LightPalette.forest,
                 onClick = onFindInStore, modifier = Modifier.weight(1f)
             )
             PillOnDark(
@@ -495,9 +562,10 @@ private fun EmptyState(onStartDesign: () -> Unit) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Text("Belum ada desain", style = AppText.DisplayL, color = Forest, textAlign = TextAlign.Center)
+        Text("Belum ada desain", style = AppText.DisplayL, color = ForestInk, textAlign = TextAlign.Center)
         Text(
-            "Simpan hasil estimasi material sebagai proyek untuk melihat ringkasan desain ruanganmu di sini.",
+            "Cat dinding, pasang keramik, atau taruh perabot di AR, lalu simpan lewat ikon ringkasan " +
+                "di kanan atas layar AR. Hasil Estimator juga bisa disimpan sebagai proyek.",
             style = AppText.BodyS, color = TextSecondaryDs, textAlign = TextAlign.Center
         )
         Spacer(Modifier.height(4.dp))

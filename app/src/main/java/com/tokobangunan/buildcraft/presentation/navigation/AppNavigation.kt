@@ -1,5 +1,10 @@
 package com.tokobangunan.buildcraft.presentation.navigation
 
+import com.tokobangunan.buildcraft.data.settings.UserPreferences
+import com.tokobangunan.buildcraft.presentation.account.AppearanceSettings
+import com.tokobangunan.buildcraft.presentation.settings.SettingsViewModel
+import com.tokobangunan.buildcraft.domain.store.StoreKind
+import com.tokobangunan.buildcraft.presentation.stores.NearbyStoresViewModel
 import android.widget.Toast
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.layout.Box
@@ -18,6 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
+import com.tokobangunan.buildcraft.presentation.theme.LocalDsPalette
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -71,15 +77,13 @@ private val bottomNavEntries = Screen.bottomNavItems.map { BottomNavItem(it.rout
  * status bar & navigation bar di layar-layar ini dibuat terang agar tetap terbaca; layar lain
  * (Figma terang) memakai ikon gelap.
  */
+// Fase 7: layar lama kini bertema terang seperti desain Figma; hanya layar kamera yang gelap.
+/** Nama proyek untuk desain yang disimpan dari layar AR (sama dengan alur "Tambah ke Desain"). */
+private const val AR_DESIGN_NAME = "Desain AR"
+
 private val darkSystemBarRoutes = setOf(
-    Screen.Catalog.route,
     Screen.ARVisualizer.route,
-    Screen.Account.route,
-    Screen.Estimator.route,
     Screen.Scanner.route,
-    Screen.Cart.route,
-    Screen.Checkout.route,
-    Screen.OrderSuccess.route,
 )
 
 /** Navigasi tab: kembali ke Beranda dengan pop, tab lain dengan save/restore state. */
@@ -106,7 +110,9 @@ fun AppNavigation(
     scannerViewModel: ScannerViewModel,
     projectViewModel: ProjectViewModel,
     cartViewModel: CartViewModel,
-    checkoutViewModel: CheckoutViewModel
+    checkoutViewModel: CheckoutViewModel,
+    storesViewModel: NearbyStoresViewModel,
+    settingsViewModel: SettingsViewModel,
 ) {
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route
@@ -114,11 +120,13 @@ fun AppNavigation(
     val catalogProducts by catalogViewModel.products.collectAsState()
     val arState by arViewModel.uiState.collectAsState()
     val projects by projectViewModel.projects.collectAsState()
+    val nearbyStores by storesViewModel.recentStores.collectAsState()
+    val settingsPrefs by settingsViewModel.preferences.collectAsState()
     val context = LocalContext.current
 
     // Warna ikon status bar & navigation bar mengikuti layar aktif (lihat darkSystemBarRoutes).
     val activity = LocalActivity.current
-    val lightSystemBars = currentRoute !in darkSystemBarRoutes
+    val lightSystemBars = currentRoute !in darkSystemBarRoutes && !LocalDsPalette.current.isDark
     LaunchedEffect(activity, lightSystemBars) {
         val window = activity?.window ?: return@LaunchedEffect
         WindowCompat.getInsetsController(window, window.decorView).apply {
@@ -195,7 +203,9 @@ fun AppNavigation(
                             arMode = ARMode.PERABOTAN
                             navController.navigateToTab(Screen.ARVisualizer.route)
                         },
-                        onOpenStores = { navController.navigate(Screen.Stores.createRoute(StoreFilter.FURNITUR.name)) }
+                        onOpenStores = { navController.navigate(Screen.Stores.createRoute(StoreFilter.FURNITUR.name)) },
+                        nearbyStores = nearbyStores,
+                        onNeedStores = { storesViewModel.prefetch(StoreKind.FURNITUR) }
                     )
                 }
             }
@@ -204,6 +214,9 @@ fun AppNavigation(
             composable(Screen.Catalog.route) {
                 CatalogScreen(
                     viewModel = catalogViewModel,
+                    nearbyStores = nearbyStores,
+                    onNeedStores = storesViewModel::prefetch,
+                    onOpenStores = { navController.navigate(Screen.Stores.createRoute(StoreFilter.BAHAN.name)) },
                     onOpenAR = { product ->
                         openProductInAR(product)
                     },
@@ -221,6 +234,27 @@ fun AppNavigation(
             composable(Screen.ARVisualizer.route) {
                 ARVisualizerScreen(
                     viewModel = arViewModel,
+                    nearbyStores = nearbyStores,
+                    onNeedStores = storesViewModel::prefetch,
+                    onOpenStores = { filter -> navController.navigate(Screen.Stores.createRoute(filter.name)) },
+                    // Fase 7: panduan 3 langkah sekali saja (null = DataStore belum terbaca → jangan tampil).
+                    showOnboarding = settingsPrefs?.arOnboardingDone == false,
+                    onOnboardingDone = { settingsViewModel.setArOnboardingDone(true) },
+                    onSaveSummary = { paint, floor, waste, furniture ->
+                        val room = arState.detectedRoom.displayName
+                        paint.forEach { (product, area) ->
+                            estimatorViewModel.setArArea(product, area, "dinding dicat di AR", null)
+                            estimatorViewModel.saveAsProject(AR_DESIGN_NAME, room)
+                        }
+                        floor?.let { (product, area) ->
+                            estimatorViewModel.setArArea(product, area, "lantai terdeteksi AR", waste)
+                            estimatorViewModel.saveAsProject(AR_DESIGN_NAME, room)
+                        }
+                        projectViewModel.saveFurniture(furniture, AR_DESIGN_NAME, room)
+                        Toast.makeText(context, "Disimpan ke Desain Ruangan", Toast.LENGTH_SHORT).show()
+                        navController.navigate(Screen.Projects.route)
+                    },
+                    onOpenDesign = { navController.navigate(Screen.Projects.route) },
                     products = catalogProducts,
                     mode = arMode,
                     onModeChange = { arMode = it },
@@ -236,7 +270,7 @@ fun AppNavigation(
                         if (product.category != Category.CAT_INTERIOR && product.category != Category.CAT_EKSTERIOR) {
                             estimatorViewModel.onWastePercentageChanged(waste)
                         }
-                        estimatorViewModel.saveAsProject("Desain AR", arState.detectedRoom.displayName)
+                        estimatorViewModel.saveAsProject(AR_DESIGN_NAME, arState.detectedRoom.displayName)
                         Toast.makeText(context, "Ditambahkan ke Desain Ruangan", Toast.LENGTH_SHORT).show()
                         navController.navigate(Screen.Projects.route)
                     },
@@ -254,7 +288,7 @@ fun AppNavigation(
                         // Satu baris Desain Ruangan per produk (accent wall = beberapa warna).
                         lines.forEach { (product, area) ->
                             estimatorViewModel.setArArea(product, area, label, waste)
-                            estimatorViewModel.saveAsProject("Desain AR", arState.detectedRoom.displayName)
+                            estimatorViewModel.saveAsProject(AR_DESIGN_NAME, arState.detectedRoom.displayName)
                         }
                         Toast.makeText(context, "Ditambahkan ke Desain Ruangan", Toast.LENGTH_SHORT).show()
                         navController.navigate(Screen.Projects.route)
@@ -279,7 +313,18 @@ fun AppNavigation(
                     onStartDesign = { openAR(ARMode.CAT) },
                     onBack = { navController.popBackStack() },
                     placedFurniture = arState.placedFurniture,
-                    onOpenArFurniture = { openAR(ARMode.PERABOTAN) }
+                    onOpenArFurniture = { openAR(ARMode.PERABOTAN) },
+                    // Fase 7: perabot AR bisa disimpan; tiap baris punya link beli & toko terdekat.
+                    onSaveArFurniture = {
+                        projectViewModel.saveFurniture(
+                            arState.placedFurniture.map { it.item }, AR_DESIGN_NAME, arState.detectedRoom.displayName
+                        )
+                        Toast.makeText(context, "Perabot disimpan ke Desain Ruangan", Toast.LENGTH_SHORT).show()
+                    },
+                    furnitureCatalog = arState.recommendedFurniture,
+                    nearbyStores = nearbyStores,
+                    onNeedStores = storesViewModel::prefetch,
+                    onOpenStores = { filter -> navController.navigate(Screen.Stores.createRoute(filter.name)) },
                 )
             }
 
@@ -294,6 +339,19 @@ fun AppNavigation(
                     onNavigateToLicenses = { navController.navigate(Screen.Licenses.route) },
                     onBack = {
                         navController.popBackStack(Screen.Home.route, inclusive = false)
+                    },
+                    appearance = {
+                        val prefs = settingsPrefs ?: UserPreferences()
+                        AppearanceSettings(
+                            themeMode = prefs.themeMode,
+                            dynamicColor = prefs.dynamicColor,
+                            onThemeModeChange = settingsViewModel::setThemeMode,
+                            onDynamicColorChange = settingsViewModel::setDynamicColor,
+                            onReplayArGuide = {
+                                settingsViewModel.setArOnboardingDone(false)
+                                Toast.makeText(context, "Panduan AR akan tampil saat membuka AR", Toast.LENGTH_SHORT).show()
+                            },
+                        )
                     }
                 )
             }
@@ -374,6 +432,7 @@ fun AppNavigation(
                     projects.distinctBy { it.productId }.forEach { add(DesignItem(it.productCategory, it.colorHex)) }
                 }.distinctBy { it.label }
                 NearbyStoresScreen(
+                    viewModel = storesViewModel,
                     initialFilter = filter,
                     designItems = designItems,
                     onBack = { navController.popBackStack() }

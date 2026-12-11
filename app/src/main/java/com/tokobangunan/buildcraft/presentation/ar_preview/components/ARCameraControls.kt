@@ -1,5 +1,6 @@
 package com.tokobangunan.buildcraft.presentation.ar_preview.components
 
+import com.tokobangunan.buildcraft.presentation.theme.ForestInk
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -78,7 +79,9 @@ internal fun ARTopBar(
     mode: ARMode,
     onModeChange: (ARMode) -> Unit,
     onBack: () -> Unit,
-    onCapture: () -> Unit,
+    /** Fase 7: ringkasan "Desain Ruangan Saya" sesi ini (menggantikan tombol foto yang belum ada). */
+    onSummary: () -> Unit,
+    summaryCount: Int = 0,
     modifier: Modifier = Modifier,
 ) {
     Row(
@@ -98,11 +101,12 @@ internal fun ARTopBar(
         ARModeSwitcher(selected = mode, onSelect = onModeChange)
         Spacer(Modifier.weight(1f))
         AppIconButton(
-            icon = AppIcons.Camera,
-            contentDescription = "Ambil foto",
-            onClick = onCapture,
+            icon = AppIcons.Layers,
+            contentDescription = if (summaryCount > 0) "Ringkasan desain, $summaryCount item" else "Ringkasan desain",
+            onClick = onSummary,
             style = IconButtonStyle.Glass,
-            size = 42.dp
+            size = 42.dp,
+            badgeCount = summaryCount
         )
     }
 }
@@ -141,8 +145,8 @@ internal fun ARModeSwitcher(
                 horizontalArrangement = Arrangement.spacedBy(5.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                if (isSel) Icon(m.icon(), contentDescription = null, tint = Forest, modifier = Modifier.size(14.dp))
-                Text(m.label, style = AppText.LabelM, color = if (isSel) Forest else TextOnDark, maxLines = 1)
+                if (isSel) Icon(m.icon(), contentDescription = null, tint = ForestInk, modifier = Modifier.size(14.dp))
+                Text(m.label, style = AppText.LabelM, color = if (isSel) ForestInk else TextOnDark, maxLines = 1)
             }
         }
     }

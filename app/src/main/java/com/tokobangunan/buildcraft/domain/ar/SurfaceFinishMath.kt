@@ -29,6 +29,36 @@ object SurfaceFinishMath {
     fun toShapePath(xz: FloatArray): FloatArray = FloatArray(xz.size) { i -> if (i % 2 == 0) xz[i] else -xz[i] }
 
     /**
+     * Rentang cat sepanjang dinding [lo, hi] (meter) dilebarkan menjadi minimal [minWidthM] di sekitar
+     * titik ketuk [center], dengan rentang lama tetap tercakup. ARCore sering hanya mengenali sepotong
+     * kecil dinding polos; tanpa ini cat tampil sebagai strip sempit, bukan satu dinding.
+     */
+    fun ensureMinSpan(lo: Float, hi: Float, center: Float, minWidthM: Float): Pair<Float, Float> {
+        if (hi - lo >= minWidthM) return lo to hi
+        val half = minWidthM / 2f
+        var a = center - half
+        var b = center + half
+        if (a > lo) {
+            b -= a - lo
+            a = lo
+        }
+        if (b < hi) {
+            a += hi - b
+            b = hi
+        }
+        return a to b
+    }
+
+    /**
+     * Petak keramik pengganti: persegi sisi [sizeM] berpusat di titik awal kisi, pasangan (x, z).
+     * Dipakai bila lantai di ketinggian titik awal belum terdeteksi, agar ketukan selalu memunculkan keramik.
+     */
+    fun fallbackFloorSquare(sizeM: Float): FloatArray {
+        val h = sizeM / 2f
+        return floatArrayOf(-h, -h, h, -h, h, h, -h, h)
+    }
+
+    /**
      * Periode tekstur pola (meter): satu keping (lurus/diagonal) atau persegi 2L × 2L untuk
      * herringbone bilah L × W. UV ShapeNode = jalur × (1/periodeX, 1/periodeY), sehingga satu ulangan
      * tekstur sama dengan ukuran fisiknya di ARCore — bukan piksel.

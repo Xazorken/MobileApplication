@@ -1,5 +1,15 @@
 package com.tokobangunan.buildcraft.presentation.cart
 
+import com.tokobangunan.buildcraft.presentation.theme.TextOnDark
+import com.tokobangunan.buildcraft.presentation.theme.TextSecondaryDs
+import com.tokobangunan.buildcraft.presentation.theme.TextPrimaryDs
+import com.tokobangunan.buildcraft.presentation.theme.Border
+import com.tokobangunan.buildcraft.presentation.theme.Surface
+import com.tokobangunan.buildcraft.presentation.theme.Canvas
+import com.tokobangunan.buildcraft.presentation.theme.Danger
+import com.tokobangunan.buildcraft.presentation.theme.Success
+import com.tokobangunan.buildcraft.presentation.theme.ForestInk
+import com.tokobangunan.buildcraft.presentation.theme.Forest
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -43,10 +53,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tokobangunan.buildcraft.data.local.entity.CartItemEntity
-import com.tokobangunan.buildcraft.presentation.theme.AmberPrimary
-import com.tokobangunan.buildcraft.presentation.theme.NavyBackground
-import com.tokobangunan.buildcraft.presentation.theme.SlateBorder
-import com.tokobangunan.buildcraft.presentation.theme.SlateCard
 import java.text.NumberFormat
 import java.util.Locale
 
@@ -64,7 +70,7 @@ fun CartScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(NavyBackground)
+            .background(Canvas)
             // Edge-to-edge (targetSdk 37): jauhkan konten dari status bar & navigation bar.
             .safeDrawingPadding()
             .padding(16.dp)
@@ -73,12 +79,12 @@ fun CartScreen(
             text = "Keranjang Belanja Toko",
             fontSize = 22.sp,
             fontWeight = FontWeight.Bold,
-            color = Color.White
+            color = TextPrimaryDs
         )
         Text(
             text = "Item material hasil estimasi dan scan produk",
             fontSize = 12.sp,
-            color = Color(0xFF94A3B8)
+            color = TextSecondaryDs
         )
 
         Spacer(modifier = Modifier.height(16.dp))
@@ -95,14 +101,14 @@ fun CartScreen(
                         imageVector = Icons.Default.RemoveShoppingCart,
                         contentDescription = null,
                         modifier = Modifier.size(64.dp),
-                        tint = Color(0xFF475569)
+                        tint = TextSecondaryDs
                     )
                     Spacer(modifier = Modifier.height(12.dp))
-                    Text("Keranjang belanja masih kosong.", color = Color(0xFF94A3B8), fontSize = 14.sp)
+                    Text("Keranjang belanja masih kosong.", color = TextSecondaryDs, fontSize = 14.sp)
                     Spacer(modifier = Modifier.height(16.dp))
                     Button(
                         onClick = onContinueShopping,
-                        colors = ButtonDefaults.buttonColors(containerColor = AmberPrimary, contentColor = NavyBackground)
+                        colors = ButtonDefaults.buttonColors(containerColor = Forest, contentColor = TextOnDark)
                     ) {
                         Text("Jelajahi Katalog Toko", fontWeight = FontWeight.Bold)
                     }
@@ -130,27 +136,27 @@ fun CartScreen(
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = SlateCard)
+                colors = CardDefaults.cardColors(containerColor = Surface)
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text("Total Barang ($totalCount unit):", color = Color(0xFFCBD5E1), fontSize = 13.sp)
-                        Text(currencyFormatter.format(totalPrice), color = Color.White, fontWeight = FontWeight.Bold)
+                        Text("Total Barang ($totalCount unit):", color = TextSecondaryDs, fontSize = 13.sp)
+                        Text(currencyFormatter.format(totalPrice), color = TextPrimaryDs, fontWeight = FontWeight.Bold)
                     }
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text("Metode Pengambilan:", color = Color(0xFFCBD5E1), fontSize = 12.sp)
-                        Text("Self Pickup di Cabang Toko (Gratis)", color = Color(0xFF06D6A0), fontSize = 12.sp)
+                        Text("Metode Pengambilan:", color = TextSecondaryDs, fontSize = 12.sp)
+                        Text("Self Pickup di Cabang Toko (Gratis)", color = Success, fontSize = 12.sp)
                     }
 
                     Spacer(modifier = Modifier.height(8.dp))
-                    Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(SlateBorder))
+                    Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(Border))
                     Spacer(modifier = Modifier.height(8.dp))
 
                     Row(
@@ -158,10 +164,10 @@ fun CartScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("TOTAL PEMBAYARAN:", color = AmberPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                        Text("TOTAL PEMBAYARAN:", color = ForestInk, fontWeight = FontWeight.Bold, fontSize = 14.sp)
                         Text(
                             currencyFormatter.format(totalPrice),
-                            color = Color(0xFF06D6A0),
+                            color = Success,
                             fontWeight = FontWeight.ExtraBold,
                             fontSize = 18.sp
                         )
@@ -173,7 +179,7 @@ fun CartScreen(
                         onClick = onProceedToCheckout,
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(12.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = AmberPrimary, contentColor = NavyBackground)
+                        colors = ButtonDefaults.buttonColors(containerColor = Forest, contentColor = TextOnDark)
                     ) {
                         Text("Lanjut ke Penjadwalan Ambil Toko", fontWeight = FontWeight.Bold)
                         Spacer(modifier = Modifier.width(8.dp))
@@ -197,13 +203,13 @@ fun CartItemRow(
     val swatchColor = try {
         Color(android.graphics.Color.parseColor(item.colorHex))
     } catch (_: Exception) {
-        Color.Gray
+        TextSecondaryDs
     }
 
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(containerColor = SlateCard)
+        colors = CardDefaults.cardColors(containerColor = Surface)
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
             Row(
@@ -220,18 +226,18 @@ fun CartItemRow(
                 Spacer(modifier = Modifier.width(12.dp))
 
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(item.productName, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color.White)
-                    Text("$formattedUnitPrice / ${item.unitLabel}", fontSize = 11.sp, color = AmberPrimary)
+                    Text(item.productName, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = TextPrimaryDs)
+                    Text("$formattedUnitPrice / ${item.unitLabel}", fontSize = 11.sp, color = ForestInk)
                 }
 
                 IconButton(onClick = onRemove, modifier = Modifier.size(24.dp)) {
-                    Icon(Icons.Default.Delete, contentDescription = "Hapus", tint = Color(0xFFEF476F))
+                    Icon(Icons.Default.Delete, contentDescription = "Hapus", tint = Danger)
                 }
             }
 
             if (item.notes.isNotBlank()) {
                 Spacer(modifier = Modifier.height(6.dp))
-                Text(item.notes, fontSize = 11.sp, color = Color(0xFF94A3B8))
+                Text(item.notes, fontSize = 11.sp, color = TextSecondaryDs)
             }
 
             Spacer(modifier = Modifier.height(10.dp))
@@ -246,21 +252,21 @@ fun CartItemRow(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
                         .clip(RoundedCornerShape(8.dp))
-                        .background(NavyBackground)
+                        .background(Canvas)
                         .padding(horizontal = 4.dp, vertical = 2.dp)
                 ) {
                     IconButton(onClick = onDecrement, modifier = Modifier.size(28.dp)) {
-                        Icon(Icons.Default.Remove, contentDescription = "Kurang", tint = Color.White, modifier = Modifier.size(16.dp))
+                        Icon(Icons.Default.Remove, contentDescription = "Kurang", tint = TextPrimaryDs, modifier = Modifier.size(16.dp))
                     }
                     Text(
                         text = "${item.quantity} ${item.unitLabel}",
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
-                        color = Color.White,
+                        color = TextPrimaryDs,
                         modifier = Modifier.padding(horizontal = 8.dp)
                     )
                     IconButton(onClick = onIncrement, modifier = Modifier.size(28.dp)) {
-                        Icon(Icons.Default.Add, contentDescription = "Tambah", tint = Color.White, modifier = Modifier.size(16.dp))
+                        Icon(Icons.Default.Add, contentDescription = "Tambah", tint = TextPrimaryDs, modifier = Modifier.size(16.dp))
                     }
                 }
 
@@ -268,7 +274,7 @@ fun CartItemRow(
                     text = formattedSubtotal,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Bold,
-                    color = Color(0xFF38BDF8)
+                    color = ForestInk
                 )
             }
         }

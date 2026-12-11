@@ -1,5 +1,14 @@
 package com.tokobangunan.buildcraft.presentation.checkout
 
+import com.tokobangunan.buildcraft.presentation.theme.TextOnDark
+import com.tokobangunan.buildcraft.presentation.theme.TextSecondaryDs
+import com.tokobangunan.buildcraft.presentation.theme.TextPrimaryDs
+import com.tokobangunan.buildcraft.presentation.theme.Border
+import com.tokobangunan.buildcraft.presentation.theme.Surface
+import com.tokobangunan.buildcraft.presentation.theme.Canvas
+import com.tokobangunan.buildcraft.presentation.theme.Success
+import com.tokobangunan.buildcraft.presentation.theme.ForestInk
+import com.tokobangunan.buildcraft.presentation.theme.Forest
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -40,10 +49,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tokobangunan.buildcraft.data.local.entity.OrderEntity
-import com.tokobangunan.buildcraft.presentation.theme.AmberPrimary
-import com.tokobangunan.buildcraft.presentation.theme.NavyBackground
-import com.tokobangunan.buildcraft.presentation.theme.SlateBorder
-import com.tokobangunan.buildcraft.presentation.theme.SlateCard
 import java.text.NumberFormat
 import java.util.Locale
 
@@ -63,7 +68,7 @@ fun OrderSuccessScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(NavyBackground)
+            .background(Canvas)
             // Edge-to-edge (targetSdk 37): jauhkan konten dari status bar & navigation bar.
             .safeDrawingPadding()
             .padding(20.dp),
@@ -74,7 +79,7 @@ fun OrderSuccessScreen(
             imageVector = Icons.Default.CheckCircle,
             contentDescription = null,
             modifier = Modifier.size(72.dp),
-            tint = Color(0xFF06D6A0)
+            tint = Success
         )
 
         Spacer(modifier = Modifier.height(14.dp))
@@ -83,12 +88,12 @@ fun OrderSuccessScreen(
             text = "Pesanan Berhasil Dibuat!",
             fontSize = 22.sp,
             fontWeight = FontWeight.Bold,
-            color = Color.White
+            color = TextPrimaryDs
         )
         Text(
             text = "Tunjukkan tiket ini kepada kasir/petugas gudang toko bangunan",
             fontSize = 12.sp,
-            color = Color(0xFF94A3B8),
+            color = TextSecondaryDs,
             textAlign = TextAlign.Center
         )
 
@@ -98,20 +103,20 @@ fun OrderSuccessScreen(
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(20.dp),
-            colors = CardDefaults.cardColors(containerColor = SlateCard)
+            colors = CardDefaults.cardColors(containerColor = Surface)
         ) {
             Column(
                 modifier = Modifier.padding(20.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Text("KODE BOOKING PICKUP", fontSize = 12.sp, color = AmberPrimary, fontWeight = FontWeight.Bold)
+                Text("KODE BOOKING PICKUP", fontSize = 12.sp, color = ForestInk, fontWeight = FontWeight.Bold)
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
                     text = orderId,
                     fontSize = 24.sp,
                     fontWeight = FontWeight.ExtraBold,
                     fontFamily = FontFamily.Monospace,
-                    color = Color.White
+                    color = TextPrimaryDs
                 )
 
                 Spacer(modifier = Modifier.height(16.dp))
@@ -121,7 +126,7 @@ fun OrderSuccessScreen(
                     modifier = Modifier
                         .size(160.dp)
                         .background(Color.White, RoundedCornerShape(12.dp))
-                        .border(2.dp, AmberPrimary, RoundedCornerShape(12.dp)),
+                        .border(2.dp, ForestInk, RoundedCornerShape(12.dp)),
                     contentAlignment = Alignment.Center
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -146,25 +151,25 @@ fun OrderSuccessScreen(
                 order?.let { ord ->
                     Column(modifier = Modifier.fillMaxWidth()) {
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("Lokasi Cabang:", fontSize = 12.sp, color = Color(0xFF94A3B8))
-                            Text(ord.storeBranchName, fontSize = 12.sp, color = Color.White, fontWeight = FontWeight.SemiBold)
+                            Text("Lokasi Cabang:", fontSize = 12.sp, color = TextSecondaryDs)
+                            Text(ord.storeBranchName, fontSize = 12.sp, color = TextPrimaryDs, fontWeight = FontWeight.SemiBold)
                         }
                         Spacer(modifier = Modifier.height(4.dp))
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("Jadwal Ambil:", fontSize = 12.sp, color = Color(0xFF94A3B8))
-                            Text(ord.pickupDate, fontSize = 12.sp, color = Color.White)
+                            Text("Jadwal Ambil:", fontSize = 12.sp, color = TextSecondaryDs)
+                            Text(ord.pickupDate, fontSize = 12.sp, color = TextPrimaryDs)
                         }
                         Spacer(modifier = Modifier.height(4.dp))
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("Nama Pemesan:", fontSize = 12.sp, color = Color(0xFF94A3B8))
-                            Text(ord.customerName, fontSize = 12.sp, color = Color.White)
+                            Text("Nama Pemesan:", fontSize = 12.sp, color = TextSecondaryDs)
+                            Text(ord.customerName, fontSize = 12.sp, color = TextPrimaryDs)
                         }
                         Spacer(modifier = Modifier.height(8.dp))
-                        Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(SlateBorder))
+                        Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(Border))
                         Spacer(modifier = Modifier.height(8.dp))
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("Total Pembayaran di Kasir:", fontSize = 13.sp, color = AmberPrimary, fontWeight = FontWeight.Bold)
-                            Text(currencyFormatter.format(ord.totalAmount), fontSize = 15.sp, color = Color(0xFF06D6A0), fontWeight = FontWeight.ExtraBold)
+                            Text("Total Pembayaran di Kasir:", fontSize = 13.sp, color = ForestInk, fontWeight = FontWeight.Bold)
+                            Text(currencyFormatter.format(ord.totalAmount), fontSize = 15.sp, color = Success, fontWeight = FontWeight.ExtraBold)
                         }
                     }
                 }
@@ -177,7 +182,7 @@ fun OrderSuccessScreen(
             onClick = onBackToCatalog,
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(12.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = AmberPrimary, contentColor = NavyBackground)
+            colors = ButtonDefaults.buttonColors(containerColor = Forest, contentColor = TextOnDark)
         ) {
             Text("Kembali ke Halaman Utama", fontWeight = FontWeight.Bold)
         }

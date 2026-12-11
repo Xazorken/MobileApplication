@@ -46,9 +46,11 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import com.google.ar.core.Anchor
 import com.google.ar.core.ArCoreApk
 import com.google.ar.core.Config
+import com.google.ar.core.DepthPoint
 import com.google.ar.core.Frame
 import com.google.ar.core.HitResult
 import com.google.ar.core.Plane
+import com.google.ar.core.Point
 import com.google.ar.core.Pose
 import com.google.ar.core.Session
 import com.google.ar.core.TrackingFailureReason
@@ -103,6 +105,12 @@ private const val IN_VIEW_STABLE_SAMPLES = 3
 
 /** Ketukan dinding manual yang lebih jauh dari ini dianggap tidak akurat. */
 internal const val MAX_TAP_DISTANCE_M = 8f
+
+/** Titik Depth/fitur setinggi ini di atas lantai = ketukan di badan dinding (bukan di kakinya). */
+private const val BODY_TAP_ABOVE_FLOOR_M = 0.25f
+
+/** Cat realistis, dinding polos tanpa Depth & ketukan di atas cakrawala: dinding dianggap sejauh ini. */
+private const val REALISTIC_RAY_FALLBACK_M = 2.5f
 
 /**
  * Mode Cat menawarkan dinding manual setelah pelacakan berjalan selama ini tanpa dinding terdeteksi.
@@ -204,6 +212,9 @@ private fun ArCoreScene(
     val furnitureMaterials = rememberFurnitureMaterials(materialLoader)
     val currentMode by rememberUpdatedState(mode)
     val frameLoop = remember { ArFrameLoop() }
+    // Cat realistis (mode Cat): area dinding dari gambar kamera, digambar di atas kamera.
+    val realistic = remember { RealisticWallPaint() }
+    DisposableEffect(realistic) { onDispose { realistic.release() } }
     val coachingCallback by rememberUpdatedState(onCoachingChanged)
 
     // Sinyal untuk coaching overlay; ditulis dari callback frame SceneView (main thread).
@@ -312,6 +323,11 @@ private fun ArCoreScene(
         if (session.manualWallIssue != null) haptic.performHapticFeedback(HapticFeedbackType.Reject)
     }
 
+    // Cat realistis menggantikan bidang cat 3D di mode Cat, kecuali dinding yang areanya tidak ditemukan di
+    // gambar kamera atau bila lapisan tidak berjalan (keduanya otomatis kembali ke cat 3D).
+    val realisticShown = mode == ARMode.CAT && surfaces.realisticPaint && realistic.healthy
+    val paintHidden: (String) -> Boolean = { key -> realisticShown && !realistic.fallbackWalls.containsKey(key) }
+
     Box(Modifier.fillMaxSize().onSizeChanged { viewSize = it }) {
         ARSceneView(
             modifier = Modifier.fillMaxSize(),
@@ -379,11 +395,22 @@ private fun ArCoreScene(
                     }
                     if (currentMode == ARMode.KERAMIK) return@let
                     var currentStep = current.arSession.manualWallStep
-                    // Mode Cat tanpa dinding: ketukan di layar langsung memasang dinding (tanpa tombol dulu).
-                    if (mode == ARMode.CAT && currentStep == ManualWallStep.OFF && !current.arSession.wallFound) {
+                    val realisticCat = currentMode == ARMode.CAT && surfaces.realisticPaint
+                    // Mode Cat, ketukan tidak mengenai dinding terdeteksi: langsung pasang dinding satu ketukan
+                    // (tanpa tombol dulu). Juga saat ARCore sudah mengenali dinding lain: dinding polos yang
+                    // diketuk sering belum terdeteksi, dan sebelumnya ketukan itu tidak menghasilkan apa-apa.
+                    // Cat realistis: ketukan di dinding lain memindahkan dinding manual (dan catnya) ke sana.
+                    var autoWall = false
+                    if (currentMode == ARMode.CAT &&
+                        (currentStep == ManualWallStep.OFF || (realisticCat && currentStep == ManualWallStep.DONE))
+                    ) {
+                        if (currentStep == ManualWallStep.DONE) surfaces.removePaint(MANUAL_WALL_KEY)
                         viewModel.startManualWall()
                         currentStep = ManualWallStep.PICK_FIRST
+                        autoWall = true
                     }
+                    // Dinding manual langsung dicat warna terpilih (tanpa "Selesai" lalu ketuk lagi).
+                    val paintId = current.selectedProduct?.takeIf { currentMode == ARMode.CAT && it.isPaint }?.id
                     val outcome = resolveManualWallTap(
                         frame = frame,
                         session = arSession,
@@ -392,6 +419,8 @@ private fun ArCoreScene(
                         phoneHeightM = current.cameraHeightM.toFloat(),
                         step = currentStep,
                         firstPoint = firstPoint,
+                        // Cat realistis: ketukan di dinding polos tanpa Depth tetap memasang dinding.
+                        rayFallbackM = if (currentMode == ARMode.CAT && surfaces.realisticPaint) REALISTIC_RAY_FALLBACK_M else null,
                     )
                     when (outcome) {
                         null -> Unit
@@ -403,6 +432,10 @@ private fun ArCoreScene(
                             wallAnchor = outcome.wallAnchor
                             manualWall = outcome.wall
                             viewModel.onManualWallFirstPoint(outcome.wall?.widthM)
+                            if (outcome.wall != null && paintId != null) surfaces.paintManualWall(paintId)
+                            // Cat realistis: satu ketukan = dinding selesai (cat mengikuti tepi asli di kamera;
+                            // lebar 3 m hanya untuk perkiraan luas). Tombol "Dinding manual" tetap dua titik.
+                            if (realisticCat && autoWall && outcome.wall != null) viewModel.finishManualWall()
                         }
                         is TapOutcome.WallCreated -> {
                             firstPoint?.detachQuietly()
@@ -411,9 +444,23 @@ private fun ArCoreScene(
                             wallAnchor = outcome.anchor
                             manualWall = outcome.wall
                             viewModel.onManualWallCreated(outcome.wall.widthM)
+                            if (paintId != null) surfaces.paintManualWall(paintId)
                         }
                         is TapOutcome.Rejected -> viewModel.onManualWallIssue(outcome.issue)
                     }
+                }
+
+                // Cat realistis: gambar kamera diproses di thread pekerja (frame dilewati bila masih sibuk).
+                if (currentMode == ARMode.CAT && surfaces.realisticPaint && !surfaces.comparing && tracking &&
+                    surfaces.wallPaint.isNotEmpty()
+                ) {
+                    realistic.onFrame(
+                        frame,
+                        realisticWallSpecs(surfaces, paintsById, wallAnchor, manualWall),
+                        furnitureBoxes(viewModel.uiState.value.placedFurniture, furniture.anchors),
+                    )
+                } else {
+                    realistic.onInactive()
                 }
 
                 // Klasifikasi otomatis: semua plane yang dilacak → jumlah dinding & lantai,
@@ -477,7 +524,7 @@ private fun ArCoreScene(
             },
             modelLoader = modelLoader,
         ) {
-            PaintedWallNodes(controller = surfaces, materialFor = paintMaterialFor)
+            PaintedWallNodes(controller = surfaces, materialFor = paintMaterialFor, hidden = paintHidden)
             TiledFloorNodes(controller = surfaces, material = tileMaterial, uvScale = tileUv)
             PlacedFurnitureNodes(
                 placed = state.placedFurniture,
@@ -500,15 +547,26 @@ private fun ArCoreScene(
                 val manualPaint = surfaces.wallPaint[MANUAL_WALL_KEY]
                     ?.takeUnless { surfaces.comparing }
                     ?.let(paintMaterialFor)
-                AnchorNode(anchor = anchor) {
-                    CubeNode(
-                        size = Size(wall.widthM, wall.heightM, WALL_THICKNESS_M),
-                        center = Position(0f, wall.heightM / 2f, 0f),
-                        materialInstance = manualPaint ?: wallMaterial,
-                    )
+                // Tinggi mengikuti pengaturan tinggi dinding (slider), sama seperti dinding ARCore yang dicat.
+                val height = surfaces.wallHeightM
+                // Dinding manual bercat yang digambar cat realistis: kubus 3D tidak ditampilkan.
+                val drawnRealistic = surfaces.wallPaint.containsKey(MANUAL_WALL_KEY) && paintHidden(MANUAL_WALL_KEY)
+                if (!drawnRealistic) {
+                    AnchorNode(anchor = anchor) {
+                        CubeNode(
+                            size = Size(wall.widthM, height, WALL_THICKNESS_M),
+                            center = Position(0f, height / 2f, 0f),
+                            materialInstance = manualPaint ?: wallMaterial,
+                        )
+                    }
                 }
             }
         }
+
+        RealisticPaintOverlay(
+            paint = realistic,
+            visible = mode == ARMode.CAT && surfaces.realisticPaint && !surfaces.comparing,
+        )
 
         // Mode Cat mencari dinding; mode lain dan langkah dinding manual mencari lantai.
         val needsWall = mode == ARMode.CAT && !step.isPicking
@@ -593,12 +651,13 @@ private fun resolveManualWallTap(
     phoneHeightM: Float,
     step: ManualWallStep,
     firstPoint: Anchor?,
+    rayFallbackM: Float? = null,
 ): TapOutcome? {
     if (!step.isPicking) return null
     if (frame.camera.trackingState != TrackingState.TRACKING) {
         return TapOutcome.Rejected(ManualWallIssue.TRACKING_LOST)
     }
-    val point = floorPointAt(frame, session, tap, viewSize, phoneHeightM)
+    val point = wallFootAt(frame, session, tap, viewSize, phoneHeightM, rayFallbackM)
         ?: return TapOutcome.Rejected(ManualWallIssue.NO_FLOOR_AT_TAP)
 
     // Titik pertama (atau titik pertama sebelumnya hilang dari pelacakan): simpan sebagai anchor.
@@ -686,14 +745,7 @@ private fun floorRayPoint(
     viewSize: IntSize,
     phoneHeightM: Float,
 ): FloorPoint? {
-    val floor = session.getAllTrackables(Plane::class.java)
-        .filter {
-            it.type == Plane.Type.HORIZONTAL_UPWARD_FACING &&
-                it.trackingState == TrackingState.TRACKING &&
-                it.subsumedBy == null &&
-                ArSurfaceClassifier.isLargeEnough(PlaneSample(SurfaceType.LANTAI, it.extentX, it.extentZ))
-        }
-        .minByOrNull { it.centerPose.ty() }
+    val floor = lowestFloorPlane(session)
     val ndc = FloorRay.toNdc(tap.x, tap.y, viewSize.width, viewSize.height) ?: return null
     val projection = FloatArray(16)
     frame.camera.getProjectionMatrix(projection, 0, PROJECTION_NEAR_M, PROJECTION_FAR_M)
@@ -708,6 +760,57 @@ private fun floorRayPoint(
         maxDistanceM = MAX_TAP_DISTANCE_M,
     ) ?: return null
     return FloorPoint(floor, Pose.makeTranslation(point[0], point[1], point[2]), session)
+}
+
+/** Plane menghadap atas terendah yang cukup besar (lantai; meja & kasur selalu lebih tinggi). */
+private fun lowestFloorPlane(session: Session): Plane? = session.getAllTrackables(Plane::class.java)
+    .filter {
+        it.type == Plane.Type.HORIZONTAL_UPWARD_FACING &&
+            it.trackingState == TrackingState.TRACKING &&
+            it.subsumedBy == null &&
+            ArSurfaceClassifier.isLargeEnough(PlaneSample(SurfaceType.LANTAI, it.extentX, it.extentZ))
+    }
+    .minByOrNull { it.centerPose.ty() }
+
+/**
+ * Titik kaki dinding untuk ketukan dinding manual. Ketukan di BADAN dinding yang mengenai titik Depth /
+ * fitur ARCore → kaki tepat di bawahnya pada tinggi lantai (jarak dinding akurat; pengguna tidak harus
+ * mengetuk garis lantai). Selain itu titik lantai di bawah ketukan seperti sebelumnya. Bila keduanya
+ * gagal dan [rayFallbackM] ada: titik sejauh itu di sepanjang sinar ketukan, kakinya di lantai.
+ */
+private fun wallFootAt(
+    frame: Frame,
+    session: Session,
+    tap: Offset,
+    viewSize: IntSize,
+    phoneHeightM: Float,
+    rayFallbackM: Float?,
+): FloorPoint? {
+    val floor = lowestFloorPlane(session)
+    val floorY = floor?.centerPose?.ty() ?: (frame.camera.displayOrientedPose.ty() - phoneHeightM)
+    val bodyHit = runCatching {
+        frame.hitTest(tap.x, tap.y).firstOrNull { hit ->
+            hit.distance <= MAX_TAP_DISTANCE_M && when (val t = hit.trackable) {
+                is DepthPoint, is Point -> true
+                is Plane -> t.type == Plane.Type.VERTICAL && t.trackingState == TrackingState.TRACKING
+                else -> false
+            }
+        }
+    }.getOrNull()
+    if (bodyHit != null) {
+        val p = bodyHit.hitPose
+        if (p.ty() > floorY + BODY_TAP_ABOVE_FLOOR_M) {
+            return FloorPoint(floor, Pose.makeTranslation(p.tx(), floorY, p.tz()), session)
+        }
+    }
+    floorPointAt(frame, session, tap, viewSize, phoneHeightM)?.let { return it }
+    val distance = rayFallbackM ?: return null
+    val (origin, direction) = cameraRay(frame, tap, viewSize) ?: return null
+    return FloorPoint(
+        floor,
+        Pose.makeTranslation(origin[0] + direction[0] * distance, floorY, origin[2] + direction[2] * distance),
+        session,
+    )
 }
 
 /** Permukaan (dinding/lantai) yang ada tepat di tengah layar, atau null. */

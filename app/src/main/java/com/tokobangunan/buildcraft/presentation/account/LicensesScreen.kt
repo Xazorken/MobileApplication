@@ -1,5 +1,6 @@
 package com.tokobangunan.buildcraft.presentation.account
 
+import com.tokobangunan.buildcraft.presentation.theme.ForestInk
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -83,6 +84,38 @@ fun LicensesScreen(
             items(AssetSources.all, key = { it.key }) { source ->
                 SourceCard(source, onOpenUrl = openUrl)
             }
+            item(key = "google-places") {
+                // Fase 6: data toko terdekat dari Google Places (New) & link toko resmi.
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(Surface)
+                        .border(1.dp, Border, RoundedCornerShape(16.dp))
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        "Google Maps Platform — Places API (New)",
+                        style = AppText.TitleM,
+                        color = TextPrimaryDs,
+                        modifier = Modifier.semantics { heading() }
+                    )
+                    LabeledText(
+                        "Dipakai untuk",
+                        "Nama, alamat, jarak, rating, jam buka, telepon dan situs toko di layar Toko Terdekat. " +
+                            "Lokasimu dikirim ke Google hanya saat mencari toko dan tidak disimpan aplikasi."
+                    )
+                    LabeledText(
+                        "Link toko",
+                        "\"Cari produk serupa\" membuka halaman pencarian di situs resmi IKEA, Informa, Mitra10, " +
+                            "Depo Bangunan, AZKO, Tokopedia dan Shopee. Tidak ada kerja sama dengan toko-toko " +
+                            "tersebut; stok dan harga mengikuti situs toko."
+                    )
+                    LinkRow("Ketentuan Google Maps Platform", "https://cloud.google.com/maps-platform/terms", openUrl)
+                    LinkRow("Kebijakan Privasi Google", "https://policies.google.com/privacy", openUrl)
+                }
+            }
             item {
                 Text(
                     "Warna di layar dapat berbeda dari produk asli (kalibrasi layar, pencahayaan ruangan " +
@@ -133,7 +166,7 @@ private fun SourceCard(source: AssetSources.Info, onOpenUrl: (String) -> Unit) {
         Text(
             "Lisensi: ${source.license}" + if (source.nonCommercial) " (non-komersial)" else "",
             style = AppText.LabelM,
-            color = Forest
+            color = ForestInk
         )
         LabeledText("Kredit", source.requiredCredit)
         LabeledText("Perubahan", source.modifications)
@@ -162,8 +195,8 @@ private fun LinkRow(label: String, url: String, onOpenUrl: (String) -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(label, style = AppText.LabelM, color = Forest, modifier = Modifier.weight(1f))
-        Icon(AppIcons.External, contentDescription = null, tint = Forest, modifier = Modifier.size(14.dp))
+        Text(label, style = AppText.LabelM, color = ForestInk, modifier = Modifier.weight(1f))
+        Icon(AppIcons.External, contentDescription = null, tint = ForestInk, modifier = Modifier.size(14.dp))
     }
 }
 

@@ -1,5 +1,16 @@
 package com.tokobangunan.buildcraft.presentation.account
 
+import com.tokobangunan.buildcraft.presentation.theme.TextOnDark
+import com.tokobangunan.buildcraft.presentation.theme.TextSecondaryDs
+import com.tokobangunan.buildcraft.presentation.theme.TextPrimaryDs
+import com.tokobangunan.buildcraft.presentation.theme.Border
+import com.tokobangunan.buildcraft.presentation.theme.Surface as SurfaceColor
+import com.tokobangunan.buildcraft.presentation.theme.Canvas
+import com.tokobangunan.buildcraft.presentation.theme.Success
+import com.tokobangunan.buildcraft.presentation.theme.Sage800
+import com.tokobangunan.buildcraft.presentation.theme.Sage50
+import com.tokobangunan.buildcraft.presentation.theme.ForestInk
+import com.tokobangunan.buildcraft.presentation.theme.Forest
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -61,10 +72,12 @@ fun AccountScreen(
     onNavigateToEstimator: () -> Unit,
     onNavigateToScanner: () -> Unit,
     onNavigateToLicenses: () -> Unit = {},
-    onBack: () -> Unit = {}
+    onBack: () -> Unit = {},
+    /** Fase 7: pengaturan tampilan (null = bagian Tampilan disembunyikan). */
+    appearance: (@Composable () -> Unit)? = null,
 ) {
-    val darkHeaderBg = Color(0xFF1E222B)
-    val accentOrange = Color(0xFFFA5A2A)
+    val darkHeaderBg = Canvas
+    val accentOrange = Forest
 
     LazyColumn(
         modifier = Modifier
@@ -95,7 +108,7 @@ fun AccountScreen(
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = "Kembali ke Beranda",
-                            tint = Color.White
+                            tint = TextPrimaryDs
                         )
                     }
                     Spacer(modifier = Modifier.width(8.dp))
@@ -103,7 +116,7 @@ fun AccountScreen(
                         text = "Profil & Pengaturan",
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Bold,
-                        color = Color.White
+                        color = TextPrimaryDs
                     )
                 }
 
@@ -118,13 +131,13 @@ fun AccountScreen(
                     modifier = Modifier
                         .size(80.dp)
                         .clip(CircleShape)
-                        .background(Color(0xFF2A313E)),
+                        .background(Forest),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = Icons.Default.Person,
                         contentDescription = "Avatar Pengguna",
-                        tint = Color.White,
+                        tint = TextOnDark,
                         modifier = Modifier.size(48.dp)
                     )
                 }
@@ -135,13 +148,13 @@ fun AccountScreen(
                     text = "Xazorken (Project Lead)",
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Bold,
-                    color = Color.White
+                    color = TextPrimaryDs
                 )
 
                 Text(
                     text = "valentinoirving230206@gmail.com",
                     fontSize = 13.sp,
-                    color = Color(0xFF94A3B8)
+                    color = TextSecondaryDs
                 )
 
                 Spacer(modifier = Modifier.height(6.dp))
@@ -154,7 +167,7 @@ fun AccountScreen(
                 ) {
                     Text(
                         text = "BuildAR Pro Member",
-                        color = accentOrange,
+                        color = ForestInk,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold
                     )
@@ -167,9 +180,9 @@ fun AccountScreen(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceEvenly
                 ) {
-                    StatBox(number = "4", label = "Kontributor", color = Color(0xFF38BDF8))
-                    StatBox(number = cartCount.toString(), label = "Keranjang", color = accentOrange)
-                    StatBox(number = "Aktif", label = "Status Toko", color = Color(0xFF4ADE80))
+                    StatBox(number = "4", label = "Kontributor", color = ForestInk)
+                    StatBox(number = cartCount.toString(), label = "Keranjang", color = ForestInk)
+                    StatBox(number = "Aktif", label = "Status Toko", color = Success)
                 }
 
                 }
@@ -182,7 +195,7 @@ fun AccountScreen(
         item {
             Surface(
                 modifier = Modifier.fillMaxWidth(),
-                color = Color.White,
+                color = SurfaceColor,
                 shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
             ) {
                 Column(
@@ -194,15 +207,15 @@ fun AccountScreen(
                         text = "Akses Cepat & Layanan",
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Bold,
-                        color = Color(0xFF0F172A)
+                        color = TextPrimaryDs
                     )
 
                     Spacer(modifier = Modifier.height(12.dp))
 
                     AccountMenuItem(
                         icon = Icons.Default.ShoppingCart,
-                        iconBg = Color(0xFFFEF3C7),
-                        iconTint = Color(0xFFD97706),
+                        iconBg = Sage50,
+                        iconTint = Sage800,
                         title = "Keranjang Belanja",
                         subtitle = "$cartCount item siap dipesan / pickup",
                         onClick = onNavigateToCart
@@ -210,8 +223,8 @@ fun AccountScreen(
 
                     AccountMenuItem(
                         icon = Icons.Default.Folder,
-                        iconBg = Color(0xFFE0F2FE),
-                        iconTint = Color(0xFF0284C7),
+                        iconBg = Sage50,
+                        iconTint = Sage800,
                         title = "Daftar Proyek / Simulasi Ruangan",
                         subtitle = "Lihat estimasi dan denah yang tersimpan",
                         onClick = onNavigateToProjects
@@ -219,8 +232,8 @@ fun AccountScreen(
 
                     AccountMenuItem(
                         icon = Icons.Default.Calculate,
-                        iconBg = Color(0xFFDCFCE7),
-                        iconTint = Color(0xFF16A34A),
+                        iconBg = Sage50,
+                        iconTint = Sage800,
                         title = "Smart Material Estimator",
                         subtitle = "Kalkulator dus keramik & kaleng cat",
                         onClick = onNavigateToEstimator
@@ -228,8 +241,8 @@ fun AccountScreen(
 
                     AccountMenuItem(
                         icon = Icons.Default.QrCodeScanner,
-                        iconBg = Color(0xFFF3E8FF),
-                        iconTint = Color(0xFF9333EA),
+                        iconBg = Sage50,
+                        iconTint = Sage800,
                         title = "Scan Barcode / OCR Label Produk",
                         subtitle = "Pindai label kemasan cat & keramik",
                         onClick = onNavigateToScanner
@@ -237,12 +250,17 @@ fun AccountScreen(
 
                     AccountMenuItem(
                         icon = Icons.Default.Info,
-                        iconBg = Color(0xFFF1F5F9),
-                        iconTint = Color(0xFF475569),
+                        iconBg = Sage50,
+                        iconTint = Sage800,
                         title = "Tentang & Lisensi",
                         subtitle = "Sumber model 3D & foto produk, atribusi lisensi",
                         onClick = onNavigateToLicenses
                     )
+
+                    if (appearance != null) {
+                        Spacer(modifier = Modifier.height(20.dp))
+                        appearance()
+                    }
 
                     Spacer(modifier = Modifier.height(20.dp))
 
@@ -250,24 +268,24 @@ fun AccountScreen(
                         text = "Tim Pengembang & Informasi Proyek",
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Bold,
-                        color = Color(0xFF0F172A)
+                        color = TextPrimaryDs
                     )
 
                     Spacer(modifier = Modifier.height(12.dp))
 
                     Card(
                         modifier = Modifier.fillMaxWidth(),
-                        colors = CardDefaults.cardColors(containerColor = Color(0xFFF8FAFC)),
-                        border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+                        colors = CardDefaults.cardColors(containerColor = Canvas),
+                        border = BorderStroke(1.dp, Border),
                         shape = RoundedCornerShape(12.dp)
                     ) {
                         Column(modifier = Modifier.padding(14.dp)) {
                             ContributorRow(name = "Xazorken", role = "Repository Owner / Lead")
-                            HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp), color = Color(0xFFE2E8F0))
+                            HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp), color = Border)
                             ContributorRow(name = "Christian Anthony Sucipto", role = "Collaborator / UI & Checkout")
-                            HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp), color = Color(0xFFE2E8F0))
+                            HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp), color = Border)
                             ContributorRow(name = "Calvin3C", role = "Collaborator / Estimator & ML Kit")
-                            HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp), color = Color(0xFFE2E8F0))
+                            HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp), color = Border)
                             ContributorRow(name = "Steven Christopher Martin", role = "Collaborator / IKEA Dataset & AR")
                         }
                     }
@@ -277,7 +295,7 @@ fun AccountScreen(
                     Text(
                         text = "BuildAR v1.0.0 — Final Project Mobile Application Programming",
                         fontSize = 11.sp,
-                        color = Color(0xFF94A3B8),
+                        color = TextSecondaryDs,
                         modifier = Modifier.fillMaxWidth(),
                         lineHeight = 16.sp
                     )
@@ -290,8 +308,8 @@ fun AccountScreen(
 @Composable
 fun StatBox(number: String, label: String, color: Color) {
     Card(
-        colors = CardDefaults.cardColors(containerColor = Color(0xFF262C38)),
-        border = BorderStroke(1.dp, Color(0xFF38414E)),
+        colors = CardDefaults.cardColors(containerColor = SurfaceColor),
+        border = BorderStroke(1.dp, Border),
         shape = RoundedCornerShape(12.dp),
         modifier = Modifier.width(96.dp)
     ) {
@@ -309,7 +327,7 @@ fun StatBox(number: String, label: String, color: Color) {
             Text(
                 text = label,
                 fontSize = 10.sp,
-                color = Color(0xFFCBD5E1)
+                color = TextPrimaryDs
             )
         }
     }
@@ -354,19 +372,19 @@ fun AccountMenuItem(
                 text = title,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold,
-                color = Color(0xFF0F172A)
+                color = TextPrimaryDs
             )
             Text(
                 text = subtitle,
                 fontSize = 11.sp,
-                color = Color(0xFF64748B)
+                color = TextSecondaryDs
             )
         }
 
         Icon(
             imageVector = Icons.AutoMirrored.Filled.ArrowForwardIos,
             contentDescription = "Buka",
-            tint = Color(0xFFCBD5E1),
+            tint = TextPrimaryDs,
             modifier = Modifier.size(14.dp)
         )
     }
@@ -383,12 +401,12 @@ fun ContributorRow(name: String, role: String) {
             text = name,
             fontSize = 12.sp,
             fontWeight = FontWeight.Bold,
-            color = Color(0xFF0F172A)
+            color = TextPrimaryDs
         )
         Text(
             text = role,
             fontSize = 11.sp,
-            color = Color(0xFF64748B)
+            color = TextSecondaryDs
         )
     }
 }

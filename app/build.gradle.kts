@@ -4,6 +4,7 @@ plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
     id("com.google.devtools.ksp")
+    id("com.google.android.libraries.mapsplatform.secrets-gradle-plugin")
 }
 
 android {
@@ -46,6 +47,19 @@ android {
     }
     buildFeatures {
         compose = true
+        // BuildConfig.PLACES_API_KEY diisi Secrets Gradle Plugin.
+        buildConfig = true
+    }
+    // Fase 7: screenshot tema terang/gelap di JVM (Robolectric, grafis native) — tanpa emulator.
+    testOptions {
+        unitTests {
+            isIncludeAndroidResources = true
+            all {
+                // Robolectric gagal memuat android-all bila path ~/.m2 mengandung spasi (Windows:
+                // "C:\Users\Nama Pengguna" → %20). Cache-nya ditaruh di Gradle user home.
+                it.systemProperty("maven.repo.local", File(gradle.gradleUserHomeDir, "robolectric-m2").path)
+            }
+        }
     }
     packaging {
         resources {
@@ -62,6 +76,13 @@ kotlin {
             "androidx.camera.core.ExperimentalGetImage"
         )
     }
+}
+
+// API key Google Places (New): isi PLACES_API_KEY di secrets.properties (root proyek, di .gitignore).
+// local.defaults.properties (di-commit) berisi nilai pengganti agar build tetap jalan tanpa key.
+secrets {
+    propertiesFileName = "secrets.properties"
+    defaultPropertiesFileName = "local.defaults.properties"
 }
 
 ksp {
@@ -82,6 +103,7 @@ dependencies {
     val composeBom = platform("androidx.compose:compose-bom:2026.12.00")
     implementation(composeBom)
     androidTestImplementation(composeBom)
+    testImplementation(composeBom)
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-graphics")
     implementation("androidx.compose.ui:ui-tooling-preview")
@@ -115,13 +137,24 @@ dependencies {
     implementation("androidx.room:room-ktx:$roomVersion")
     ksp("androidx.room:room-compiler:$roomVersion")
 
+    // Fase 6: lokasi, toko terdekat (Places SDK New), link beli (Custom Tabs)
+    implementation("com.google.android.gms:play-services-location:21.4.0")
+    implementation("com.google.android.libraries.places:places:6.1.0")
+    implementation("androidx.browser:browser:1.10.0")
+
     // Coroutines & Utilities
     val coroutinesVersion = "1.11.0"
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:$coroutinesVersion")
+    // Task.await() untuk Places & Fused Location (versi sama dengan coroutines-android)
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:$coroutinesVersion")
     implementation("com.google.code.gson:gson:2.11.0")
 
     // Unit Testing
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:$coroutinesVersion")
     testImplementation("org.mockito:mockito-core:5.12.0")
+    // Fase 7: screenshot test Compose di JVM (lihat ScreenshotTest)
+    testImplementation("org.robolectric:robolectric:4.18.1")
+    testImplementation("androidx.compose.ui:ui-test-junit4")
+    debugImplementation("androidx.compose.ui:ui-test-manifest")
 }

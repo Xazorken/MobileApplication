@@ -1,5 +1,15 @@
 package com.tokobangunan.buildcraft.presentation.estimator
 
+import com.tokobangunan.buildcraft.presentation.theme.ForestSoft
+import com.tokobangunan.buildcraft.presentation.theme.TextOnDark
+import com.tokobangunan.buildcraft.presentation.theme.TextSecondaryDs
+import com.tokobangunan.buildcraft.presentation.theme.TextPrimaryDs
+import com.tokobangunan.buildcraft.presentation.theme.Border
+import com.tokobangunan.buildcraft.presentation.theme.Surface
+import com.tokobangunan.buildcraft.presentation.theme.Canvas
+import com.tokobangunan.buildcraft.presentation.theme.Success
+import com.tokobangunan.buildcraft.presentation.theme.ForestInk
+import com.tokobangunan.buildcraft.presentation.theme.Forest
 import androidx.compose.foundation.layout.heightIn
 import com.tokobangunan.buildcraft.domain.model.EstimationResult
 import androidx.compose.foundation.background
@@ -60,11 +70,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tokobangunan.buildcraft.data.model.Category
 import com.tokobangunan.buildcraft.data.model.Product
-import com.tokobangunan.buildcraft.presentation.theme.AccentTeal
-import com.tokobangunan.buildcraft.presentation.theme.AmberPrimary
-import com.tokobangunan.buildcraft.presentation.theme.NavyBackground
-import com.tokobangunan.buildcraft.presentation.theme.SlateBorder
-import com.tokobangunan.buildcraft.presentation.theme.SlateCard
 import java.text.NumberFormat
 import java.util.Locale
 
@@ -88,7 +93,7 @@ fun EstimatorScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(NavyBackground)
+            .background(Canvas)
             // Edge-to-edge (targetSdk 37): jauhkan konten dari status bar, navigation bar, dan keyboard.
             .safeDrawingPadding()
             .verticalScroll(rememberScrollState())
@@ -98,12 +103,12 @@ fun EstimatorScreen(
             text = "Smart Material Estimator",
             fontSize = 22.sp,
             fontWeight = FontWeight.Bold,
-            color = Color.White
+            color = TextPrimaryDs
         )
         Text(
             text = "Hitung kebutuhan dus keramik & kaleng cat secara transparan",
             fontSize = 12.sp,
-            color = Color(0xFF94A3B8)
+            color = TextSecondaryDs
         )
 
         Spacer(modifier = Modifier.height(16.dp))
@@ -112,10 +117,10 @@ fun EstimatorScreen(
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(16.dp),
-            colors = CardDefaults.cardColors(containerColor = SlateCard)
+            colors = CardDefaults.cardColors(containerColor = Surface)
         ) {
             Column(modifier = Modifier.padding(16.dp)) {
-                Text("Pilih Produk Material:", fontSize = 13.sp, color = AmberPrimary, fontWeight = FontWeight.SemiBold)
+                Text("Pilih Produk Material:", fontSize = 13.sp, color = ForestInk, fontWeight = FontWeight.SemiBold)
                 Spacer(modifier = Modifier.height(8.dp))
 
                 ExposedDropdownMenuBox(
@@ -132,23 +137,23 @@ fun EstimatorScreen(
                             .fillMaxWidth(),
                         shape = RoundedCornerShape(10.dp),
                         colors = TextFieldDefaults.colors(
-                            focusedContainerColor = NavyBackground,
-                            unfocusedContainerColor = NavyBackground,
-                            focusedTextColor = Color.White,
-                            unfocusedTextColor = Color.White
+                            focusedContainerColor = Canvas,
+                            unfocusedContainerColor = Canvas,
+                            focusedTextColor = TextPrimaryDs,
+                            unfocusedTextColor = TextPrimaryDs
                         )
                     )
 
                     ExposedDropdownMenu(
                         expanded = expandedProductDropdown,
                         onDismissRequest = { expandedProductDropdown = false },
-                        modifier = Modifier.background(SlateCard)
+                        modifier = Modifier.background(Surface)
                     ) {
                         availableProducts.forEach { p ->
                             DropdownMenuItem(
                                 text = {
                                     val price = if (p.hasVerifiedPrice) currencyFormatter.format(p.price) + "/" + p.unitLabel else "harga perlu diverifikasi"
-                                    Text("${p.name} ($price)", color = Color.White, fontSize = 13.sp)
+                                    Text("${p.name} ($price)", color = TextPrimaryDs, fontSize = 13.sp)
                                 },
                                 onClick = {
                                     viewModel.selectProduct(p)
@@ -167,10 +172,10 @@ fun EstimatorScreen(
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(16.dp),
-            colors = CardDefaults.cardColors(containerColor = SlateCard)
+            colors = CardDefaults.cardColors(containerColor = Surface)
         ) {
             Column(modifier = Modifier.padding(16.dp)) {
-                Text("Dimensi Area / Ruangan:", fontSize = 13.sp, color = AmberPrimary, fontWeight = FontWeight.SemiBold)
+                Text("Dimensi Area / Ruangan:", fontSize = 13.sp, color = ForestInk, fontWeight = FontWeight.SemiBold)
                 Spacer(modifier = Modifier.height(10.dp))
                 state.arAreaM2?.let { area ->
                     // Luas dari bidang ARCore dipakai langsung; mengetik ukuran manual akan menggantinya.
@@ -180,14 +185,14 @@ fun EstimatorScreen(
                     ) {
                         Text(
                             "Luas dari AR: %.2f m²%s".format(area, state.arAreaLabel?.let { " ($it)" } ?: ""),
-                            color = Color.White,
+                            color = TextPrimaryDs,
                             fontSize = 13.sp,
                             modifier = Modifier.weight(1f)
                         )
                         TextButton(
                             onClick = { viewModel.clearArArea() },
                             modifier = Modifier.heightIn(min = 48.dp)
-                        ) { Text("Pakai ukuran manual", color = AmberPrimary, fontSize = 12.sp) }
+                        ) { Text("Pakai ukuran manual", color = ForestInk, fontSize = 12.sp) }
                     }
                 }
 
@@ -202,7 +207,7 @@ fun EstimatorScreen(
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         modifier = Modifier.weight(1f),
                         singleLine = true,
-                        colors = TextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White)
+                        colors = TextFieldDefaults.colors(focusedTextColor = TextPrimaryDs, unfocusedTextColor = TextPrimaryDs)
                     )
                     OutlinedTextField(
                         value = state.widthMText,
@@ -211,7 +216,7 @@ fun EstimatorScreen(
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         modifier = Modifier.weight(1f),
                         singleLine = true,
-                        colors = TextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White)
+                        colors = TextFieldDefaults.colors(focusedTextColor = TextPrimaryDs, unfocusedTextColor = TextPrimaryDs)
                     )
                 }
 
@@ -228,7 +233,7 @@ fun EstimatorScreen(
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         modifier = Modifier.weight(1f),
                         singleLine = true,
-                        colors = TextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White)
+                        colors = TextFieldDefaults.colors(focusedTextColor = TextPrimaryDs, unfocusedTextColor = TextPrimaryDs)
                     )
                     OutlinedTextField(
                         value = state.doorWindowAreaM2Text,
@@ -237,7 +242,7 @@ fun EstimatorScreen(
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         modifier = Modifier.weight(1f),
                         singleLine = true,
-                        colors = TextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White)
+                        colors = TextFieldDefaults.colors(focusedTextColor = TextPrimaryDs, unfocusedTextColor = TextPrimaryDs)
                     )
                 }
 
@@ -246,7 +251,7 @@ fun EstimatorScreen(
                 // Opsi Cadangan Potongan (Keramik) atau Lapisan (Cat)
                 val isPaint = state.selectedProduct.category == Category.CAT_INTERIOR || state.selectedProduct.category == Category.CAT_EKSTERIOR
                 if (!isPaint) {
-                    Text("Cadangan Potongan Keramik (Waste Factor):", fontSize = 12.sp, color = Color(0xFFCBD5E1))
+                    Text("Cadangan Potongan Keramik (Waste Factor):", fontSize = 12.sp, color = TextSecondaryDs)
                     Spacer(modifier = Modifier.height(6.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         listOf(5.0, 10.0, 15.0).forEach { pct ->
@@ -255,16 +260,16 @@ fun EstimatorScreen(
                                 onClick = { viewModel.onWastePercentageChanged(pct) },
                                 label = { Text("${pct.toInt()}% ${if (pct == 10.0) "(Standar)" else if (pct == 15.0) "(Diagonal)" else ""}") },
                                 colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = AmberPrimary,
-                                    selectedLabelColor = NavyBackground,
-                                    containerColor = NavyBackground,
-                                    labelColor = Color.White
+                                    selectedContainerColor = Forest,
+                                    selectedLabelColor = TextOnDark,
+                                    containerColor = Canvas,
+                                    labelColor = TextPrimaryDs
                                 )
                             )
                         }
                     }
                 } else {
-                    Text("Jumlah Lapisan Cat:", fontSize = 12.sp, color = Color(0xFFCBD5E1))
+                    Text("Jumlah Lapisan Cat:", fontSize = 12.sp, color = TextSecondaryDs)
                     Spacer(modifier = Modifier.height(6.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         listOf(1, 2, 3).forEach { c ->
@@ -273,10 +278,10 @@ fun EstimatorScreen(
                                 onClick = { viewModel.onCoatsChanged(c) },
                                 label = { Text("$c Lapis ${if (c == 2) "(Standar)" else ""}") },
                                 colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = AmberPrimary,
-                                    selectedLabelColor = NavyBackground,
-                                    containerColor = NavyBackground,
-                                    labelColor = Color.White
+                                    selectedContainerColor = Forest,
+                                    selectedLabelColor = TextOnDark,
+                                    containerColor = Canvas,
+                                    labelColor = TextPrimaryDs
                                 )
                             )
                         }
@@ -292,48 +297,48 @@ fun EstimatorScreen(
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = SlateCard)
+                colors = CardDefaults.cardColors(containerColor = Surface)
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
-                    Text("Rincian Estimasi Biaya & Kebutuhan:", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = AmberPrimary)
+                    Text("Rincian Estimasi Biaya & Kebutuhan:", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = ForestInk)
                     Spacer(modifier = Modifier.height(12.dp))
 
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("Luas Area Bersih:", color = Color(0xFFCBD5E1), fontSize = 13.sp)
-                        Text("%.2f m²".format(res.netAreaM2), color = Color.White, fontWeight = FontWeight.SemiBold)
+                        Text("Luas Area Bersih:", color = TextSecondaryDs, fontSize = 13.sp)
+                        Text("%.2f m²".format(res.netAreaM2), color = TextPrimaryDs, fontWeight = FontWeight.SemiBold)
                     }
 
                     if (res.wastePercentage > 0) {
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("Cadangan Potongan (%.0f%%):".format(res.wastePercentage), color = Color(0xFFCBD5E1), fontSize = 13.sp)
-                            Text("+ %.2f m²".format(res.grossAreaM2 - res.netAreaM2), color = AmberPrimary)
+                            Text("Cadangan Potongan (%.0f%%):".format(res.wastePercentage), color = TextSecondaryDs, fontSize = 13.sp)
+                            Text("+ %.2f m²".format(res.grossAreaM2 - res.netAreaM2), color = ForestInk)
                         }
                     }
 
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("Total Luas Dihitung:", color = Color(0xFFCBD5E1), fontSize = 13.sp)
-                        Text("%.2f m²".format(res.grossAreaM2), color = Color.White, fontWeight = FontWeight.SemiBold)
+                        Text("Total Luas Dihitung:", color = TextSecondaryDs, fontSize = 13.sp)
+                        Text("%.2f m²".format(res.grossAreaM2), color = TextPrimaryDs, fontWeight = FontWeight.SemiBold)
                     }
 
                     Spacer(modifier = Modifier.height(8.dp))
-                    Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(SlateBorder))
+                    Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(Border))
                     Spacer(modifier = Modifier.height(8.dp))
 
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("Kebutuhan Utama:", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                        Text("Kebutuhan Utama:", color = TextPrimaryDs, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                         Text(
                             requirementLabel(res),
-                            color = Color(0xFF38BDF8),
+                            color = ForestInk,
                             fontWeight = FontWeight.Bold,
                             fontSize = 15.sp
                         )
                     }
 
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("Biaya Material Utama:", color = Color(0xFFCBD5E1), fontSize = 13.sp)
+                        Text("Biaya Material Utama:", color = TextSecondaryDs, fontSize = 13.sp)
                         Text(
                             if (res.priceVerified && res.unitsKnown) currencyFormatter.format(res.totalMaterialCost) else PRICE_UNVERIFIED,
-                            color = Color.White
+                            color = TextPrimaryDs
                         )
                     }
 
@@ -344,17 +349,17 @@ fun EstimatorScreen(
                             } else {
                                 "Semen Nat Grout (${res.groutOrPrimerUnits} kg):"
                             }
-                            Text(label, color = Color(0xFFCBD5E1), fontSize = 12.sp)
+                            Text(label, color = TextSecondaryDs, fontSize = 12.sp)
                             Text(
                                 if (res.priceVerified) currencyFormatter.format(res.groutOrPrimerCost) else PRICE_UNVERIFIED,
-                                color = Color(0xFFCBD5E1),
+                                color = TextSecondaryDs,
                                 fontSize = 12.sp
                             )
                         }
                     }
 
                     Spacer(modifier = Modifier.height(8.dp))
-                    Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(SlateBorder))
+                    Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(Border))
                     Spacer(modifier = Modifier.height(8.dp))
 
                     Row(
@@ -362,10 +367,10 @@ fun EstimatorScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("TOTAL ESTIMASI BIAYA:", color = AmberPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                        Text("TOTAL ESTIMASI BIAYA:", color = ForestInk, fontWeight = FontWeight.Bold, fontSize = 14.sp)
                         Text(
                             if (res.priceVerified && res.unitsKnown) currencyFormatter.format(res.estimatedTotalCost) else PRICE_UNVERIFIED,
-                            color = AccentTeal,
+                            color = Success,
                             fontWeight = FontWeight.ExtraBold,
                             fontSize = 18.sp
                         )
@@ -375,7 +380,7 @@ fun EstimatorScreen(
                     Text(
                         text = res.breakdownNote,
                         fontSize = 11.sp,
-                        color = Color(0xFF94A3B8)
+                        color = TextSecondaryDs
                     )
                 }
             }
@@ -390,7 +395,7 @@ fun EstimatorScreen(
                     enabled = canBuy,
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = AmberPrimary, contentColor = NavyBackground)
+                    colors = ButtonDefaults.buttonColors(containerColor = Forest, contentColor = TextOnDark)
                 ) {
                     Icon(Icons.Default.AddShoppingCart, contentDescription = null)
                     Spacer(modifier = Modifier.width(8.dp))
@@ -409,7 +414,7 @@ fun EstimatorScreen(
                         onClick = { showSaveProjectDialog = true },
                         modifier = Modifier.weight(1f),
                         shape = RoundedCornerShape(12.dp),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White)
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = TextPrimaryDs)
                     ) {
                         Icon(Icons.Default.BookmarkAdd, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(6.dp))
@@ -420,7 +425,7 @@ fun EstimatorScreen(
                         onClick = { onOpenARPreview(res.product) },
                         modifier = Modifier.weight(1f),
                         shape = RoundedCornerShape(12.dp),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFF38BDF8))
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = ForestInk)
                     ) {
                         Icon(Icons.Default.Visibility, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(6.dp))
@@ -435,18 +440,18 @@ fun EstimatorScreen(
             Spacer(modifier = Modifier.height(10.dp))
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = Color(0xFF0F766E))
+                colors = CardDefaults.cardColors(containerColor = Forest)
             ) {
                 Row(
                     modifier = Modifier.padding(12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(Icons.Default.Check, contentDescription = null, tint = Color.White)
+                    Icon(Icons.Default.Check, contentDescription = null, tint = TextOnDark)
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("Berhasil ditambahkan ke keranjang belanja!", color = Color.White, fontSize = 13.sp)
+                    Text("Berhasil ditambahkan ke keranjang belanja!", color = TextOnDark, fontSize = 13.sp)
                     Spacer(modifier = Modifier.weight(1f))
                     TextButton(onClick = onNavigateToCart) {
-                        Text("Lihat Keranjang", color = AmberPrimary, fontWeight = FontWeight.Bold)
+                        Text("Lihat Keranjang", color = ForestInk, fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -456,15 +461,15 @@ fun EstimatorScreen(
             Spacer(modifier = Modifier.height(10.dp))
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = Color(0xFF0369A1))
+                colors = CardDefaults.cardColors(containerColor = ForestSoft)
             ) {
                 Row(
                     modifier = Modifier.padding(12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(Icons.Default.Check, contentDescription = null, tint = Color.White)
+                    Icon(Icons.Default.Check, contentDescription = null, tint = TextOnDark)
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("Simulasi tersimpan di menu Daftar Proyek!", color = Color.White, fontSize = 13.sp)
+                    Text("Simulasi tersimpan di menu Daftar Proyek!", color = TextOnDark, fontSize = 13.sp)
                 }
             }
         }
@@ -473,20 +478,20 @@ fun EstimatorScreen(
         if (showSaveProjectDialog) {
             AlertDialog(
                 onDismissRequest = { showSaveProjectDialog = false },
-                title = { Text("Simpan Simulasi Ruangan", color = Color.White) },
+                title = { Text("Simpan Simulasi Ruangan", color = TextPrimaryDs) },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedTextField(
                             value = projectNameInput,
                             onValueChange = { projectNameInput = it },
                             label = { Text("Nama Proyek") },
-                            colors = TextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White)
+                            colors = TextFieldDefaults.colors(focusedTextColor = TextPrimaryDs, unfocusedTextColor = TextPrimaryDs)
                         )
                         OutlinedTextField(
                             value = roomNameInput,
                             onValueChange = { roomNameInput = it },
                             label = { Text("Nama Ruangan") },
-                            colors = TextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White)
+                            colors = TextFieldDefaults.colors(focusedTextColor = TextPrimaryDs, unfocusedTextColor = TextPrimaryDs)
                         )
                     }
                 },
@@ -503,7 +508,7 @@ fun EstimatorScreen(
                         Text("Batal")
                     }
                 },
-                containerColor = SlateCard
+                containerColor = Surface
             )
         }
     }

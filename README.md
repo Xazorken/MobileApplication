@@ -124,6 +124,29 @@ D:\Desktop\MobileApplication\
 4. Hubungkan HP fisik Android atau nyalakan Android Emulator.
 5. Klik tombol **Run 'app'** (`Shift + F10`).
 
+### A2. API key Google Places (Toko Terdekat, opsional)
+Layar **Toko Terdekat** memakai Places API (New). Tanpa key, aplikasi tetap jalan dan menawarkan pencarian di Google Maps.
+1. Google Cloud Console → buat/pilih proyek → aktifkan **penagihan (billing)**.
+2. **APIs & Services → Library** → aktifkan **Places API (New)**.
+3. **APIs & Services → Credentials → Create credentials → API key**. Batasi key:
+   - *Application restrictions*: **Android apps** → package `com.tokobangunan.buildcraft` + SHA-1 keystore
+     (debug: `./gradlew signingReport`).
+   - *API restrictions*: hanya **Places API (New)**.
+4. Buat file `secrets.properties` di root proyek (sudah di `.gitignore`, **jangan di-commit**):
+   ```properties
+   PLACES_API_KEY=isi_key_anda
+   ```
+   Nilai pengganti ada di `local.defaults.properties` (`DEFAULT_API_KEY` = pencarian toko nonaktif).
+
+### A3. Tampilan, mode gelap & screenshot (Fase 7)
+- **Akun › Tampilan**: tema *Ikuti sistem / Terang / Gelap* dan **Warna dinamis** (Material You, Android 12+). Disimpan di DataStore bersama flag panduan AR 3 langkah (tombol "Tampilkan lagi panduan AR").
+- Token warna desain (`Forest`, `Surface`, `TextPrimaryDs`, …) di `presentation/theme/Color.kt` kini mengikuti tema; pakai `ForestInk` untuk teks/ikon beraksen.
+- Screenshot terang/gelap tanpa emulator (Robolectric, grafis native) → `app/build/screenshots/`:
+  ```powershell
+  .\gradlew.bat testDebugUnitTest --tests "*ScreenshotTest*"
+  ```
+  Cache Robolectric (±200 MB) disimpan di `<Gradle user home>/robolectric-m2` karena Robolectric gagal membaca `~/.m2` bila path home Windows mengandung spasi.
+
 ### B. Menjalankan Unit Test (Estimator & Rekomendasi IKEA):
 Jalankan perintah pengujian pada terminal:
 ```powershell

@@ -32,6 +32,7 @@ import com.tokobangunan.buildcraft.domain.ar.FurniturePlacementMath
 import com.tokobangunan.buildcraft.domain.ar.ManualWall
 import com.tokobangunan.buildcraft.domain.ar.ManualWallGeometry
 import com.tokobangunan.buildcraft.domain.ar.SurfaceFinishMath
+import com.tokobangunan.buildcraft.domain.ar.WallBand
 import com.tokobangunan.buildcraft.domain.ar.WallExtentMath
 import com.tokobangunan.buildcraft.presentation.components.parseHexColor
 import io.github.sceneview.ar.ARSceneScope
@@ -84,6 +85,15 @@ private const val MIN_FLOOR_AREA_M2 = 0.25f
 internal const val WALL_HEIGHT_MIN_M = 2.2f
 internal const val WALL_HEIGHT_MAX_M = 4.0f
 
+/**
+ * Lebar minimal cat pada dinding ARCore, sama dengan dinding manual satu ketukan. Dinding polos sering
+ * hanya terdeteksi sepotong kecil; cat tetap tampil selebar satu dinding di sekitar titik ketuk.
+ */
+private const val MIN_PAINT_WIDTH_M = ManualWallGeometry.ONE_TAP_WIDTH_M
+
+/** Sisi petak keramik pengganti bila lantai di titik awal belum terdeteksi (lantai mengkilap/polos). */
+private const val FALLBACK_FLOOR_SIZE_M = 2.0f
+
 private const val GRID_READING = "Membaca garis nat lantai…"
 private const val GRID_NOT_FOUND = "Garis nat lantai belum terbaca, jadi kisi mengikuti dinding terdekat. Ketuk lantai " +
     "lagi lebih dekat (±1 m), lantai terlihat lebar & cahaya rata."
@@ -118,12 +128,24 @@ internal class SurfaceFinishController {
     /** Tinggi dinding yang dicat dari lantai (plafon jarang terlihat kamera, jadi bisa diatur). */
     var wallHeightM by mutableFloatStateOf(ManualWallGeometry.DEFAULT_HEIGHT_M)
 
-    /** Anchor di titik ketukan + rentang sepanjang dinding (meter, proyeksi dunia pada sumbu dinding). */
-    private class PaintedWall(val anchor: Anchor, var sMin: Float, var sMax: Float)
+    /**
+     * Anchor di titik ketukan + rentang sepanjang dinding (meter, proyeksi dunia pada sumbu dinding).
+     * [sTap] = posisi titik ketuk pada sumbu yang sama (pusat lebar minimal cat).
+     */
+    private class PaintedWall(val anchor: Anchor, var sMin: Float, var sMax: Float, val sTap: Float) {
+        /** Tinggi lantai dunia terakhir di bawah dinding ini (NaN = belum dibaca). */
+        var floorY = Float.NaN
+    }
     private val walls = HashMap<String, PaintedWall>()
     var selectedWall by mutableStateOf<String?>(null)
     /** Tahan tombol "Lihat asli": semua cat & keramik disembunyikan (sebelum/sesudah). */
     var comparing by mutableStateOf(false)
+
+    /**
+     * Cat realistis (ala aplikasi visualizer cat): cat mengikuti tepi dinding asli di gambar kamera &
+     * mempertahankan bayangannya. false = cat 3D lama (bidang warna di atas dinding).
+     */
+    var realisticPaint by mutableStateOf(true)
 
     private val planeKeys = HashMap<Plane, String>()
     private val planesByKey = HashMap<String, Plane>()
@@ -136,6 +158,9 @@ internal class SurfaceFinishController {
      */
     var tileAnchor by mutableStateOf<Anchor?>(null)
         private set
+
+    /** Produk keramik yang terpasang di lantai (untuk ringkasan desain saat pindah mode). */
+    var tileProductId by mutableStateOf<String?>(null)
     private var tilePlane: Plane? = null
     /** Putaran pola yang sudah terpasang di [tileAnchor] (derajat). */
     private var anchorPatternYawDeg = 0f
@@ -189,6 +214,14 @@ internal class SurfaceFinishController {
         selectedWall = wall
     }
 
+    /**
+     * Dinding manual yang baru terpasang langsung diberi warna cat terpilih, jadi satu ketukan di kaki
+     * dinding sudah menampilkan dinding bercat. Warna yang sudah ada tidak diganti.
+     */
+    fun paintManualWall(productId: String) {
+        if (MANUAL_WALL_KEY !in wallPaint) assignPaint(MANUAL_WALL_KEY, productId)
+    }
+
     fun removePaint(wall: String) {
         wallPaint.remove(wall)
         wallPaths.remove(wall)
@@ -227,7 +260,7 @@ internal class SurfaceFinishController {
                     val pose = Pose(hit.hitPose.translation, plane.centerPose.rotationQuaternion)
                     val anchor = runCatching { plane.createAnchor(pose) }.getOrNull() ?: return false
                     val s = alongWall(plane, hit.hitPose.tx(), hit.hitPose.tz()) ?: 0f
-                    walls[key] = PaintedWall(anchor, s - 0.05f, s + 0.05f)
+                    walls[key] = PaintedWall(anchor, s - 0.05f, s + 0.05f, s)
                 }
                 key
             }
@@ -236,6 +269,44 @@ internal class SurfaceFinishController {
         }
         if (wallPaint[wall] == productId) selectedWall = wall else assignPaint(wall, productId)
         return true
+    }
+
+    /**
+     * Cat realistis dinding ARCore [key]: titik benih dunia (titik ketuk dulu, lalu cadangan ±70 cm di
+     * bidang dinding) & pita tinggi dinding (lantai → [wallHeightM]). null bila belum/tidak dilacak.
+     */
+    fun realisticSeeds(key: String): Pair<FloatArray, WallBand?>? {
+        val state = walls[key] ?: return null
+        val plane = planesByKey[key] ?: return null
+        if (state.anchor.trackingState != TrackingState.TRACKING) return null
+        val axis = wallAxis(plane) ?: return null
+        val p = state.anchor.pose
+        val px = p.tx()
+        val py = p.ty()
+        val pz = p.tz()
+        val hx = axis[2]
+        val hz = axis[3]
+        val floorY = state.floorY
+        val seeds = ArrayList<Float>(27)
+        fun add(du: Float, dv: Float) {
+            var y = py + dv
+            if (!floorY.isNaN() && dv != 0f) y = y.coerceIn(floorY + 0.15f, floorY + wallHeightM - 0.15f)
+            seeds += px + hx * du
+            seeds += y
+            seeds += pz + hz * du
+        }
+        add(0f, 0f)
+        add(-0.7f, 0f); add(0.7f, 0f)
+        for (dv in floatArrayOf(-0.5f, 0.5f)) {
+            add(0f, dv); add(-0.7f, dv); add(0.7f, dv)
+        }
+        val band = if (floorY.isNaN()) null else WallBand(
+            px = px, py = py, pz = pz,
+            nx = axis[0], nz = axis[1],
+            yMin = floorY - REALISTIC_BAND_BELOW_FLOOR_M,
+            yMax = floorY + wallHeightM + REALISTIC_BAND_ABOVE_TOP_M,
+        )
+        return seeds.toFloatArray() to band
     }
 
     /** Posisi titik (x, z) sepanjang dinding [plane] (meter, sumbu horizontal di bidang dinding). */
@@ -263,7 +334,8 @@ internal class SurfaceFinishController {
             ?: return false
         val along = (point[0] - center[0]) * cos(wall.yawRad) - (point[2] - center[2]) * sin(wall.yawRad)
         val up = point[1] - wall.centerY
-        return abs(along) <= wall.widthM / 2f && up >= 0f && up <= wall.heightM
+        // Tinggi dinding manual mengikuti pengaturan tinggi dinding (sama dengan yang digambar).
+        return abs(along) <= wall.widthM / 2f && up >= 0f && up <= wallHeightM
     }
 
     /**
@@ -494,8 +566,12 @@ internal class SurfaceFinishController {
             lo = grown.first
             hi = grown.second
         }
+        val span = SurfaceFinishMath.ensureMinSpan(lo, hi, state.sTap, MIN_PAINT_WIDTH_M)
+        lo = span.first
+        hi = span.second
         state.sMin = lo
         state.sMax = hi
+        state.floorY = floorY
 
         val sc = cx * hx + cz * hz
         val toLocal = state.anchor.pose.inverse()
@@ -541,6 +617,11 @@ internal class SurfaceFinishController {
                 paths += SurfaceFinishMath.toShapePath(local).toPositions()
                 area += SurfaceFinishMath.polygonArea(xz)
             }
+        if (paths.isEmpty()) {
+            // Lantai di ketinggian titik awal belum terdeteksi: petak pengganti di sekitar titik ketuk agar
+            // keramik tetap tampil. Luasnya bukan hasil ukur, jadi tidak ditambahkan ke floorAreaM2.
+            paths += SurfaceFinishMath.toShapePath(SurfaceFinishMath.fallbackFloorSquare(FALLBACK_FLOOR_SIZE_M)).toPositions()
+        }
         if (paths != floorPaths.toList()) {
             floorPaths.clear()
             floorPaths.addAll(paths)
@@ -732,10 +813,12 @@ internal fun rememberTileMaterial(
 internal fun ARSceneScope.PaintedWallNodes(
     controller: SurfaceFinishController,
     materialFor: (productId: String) -> MaterialInstance?,
+    /** Dinding yang sedang digambar cat realistis (bidang 3D-nya tidak ditampilkan). */
+    hidden: (wall: String) -> Boolean = { false },
 ) {
     if (controller.comparing) return
     controller.wallPaint.forEach { (wall, productId) ->
-        if (wall == MANUAL_WALL_KEY) return@forEach
+        if (wall == MANUAL_WALL_KEY || hidden(wall)) return@forEach
         val anchor = controller.wallAnchor(wall) ?: return@forEach
         val path = controller.wallPaths[wall] ?: return@forEach
         val material = materialFor(productId) ?: return@forEach

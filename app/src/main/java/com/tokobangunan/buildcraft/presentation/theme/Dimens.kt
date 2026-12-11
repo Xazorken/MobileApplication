@@ -50,6 +50,7 @@ fun Modifier.softShadow(shape: Shape, elevation: Dp = 12.dp): Modifier = this.sh
     elevation = elevation,
     shape = shape,
     clip = false,
-    ambientColor = ShadowSoft,
-    spotColor = ShadowSoft.copy(alpha = 0.35f)
+    // Bayangan lembut tetap nilai Figma (di tema gelap praktis tak terlihat, sesuai M3).
+    ambientColor = LightPalette.shadowSoft,
+    spotColor = LightPalette.shadowSoft.copy(alpha = 0.35f)
 )

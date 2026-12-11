@@ -1,36 +1,51 @@
 package com.tokobangunan.buildcraft.presentation.theme
 
+import android.os.Build
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.graphics.Color
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
+import com.tokobangunan.buildcraft.data.settings.ThemeMode
 
-private val BuildCraftColorScheme = lightColorScheme(
-    primary = Forest,
-    onPrimary = TextOnDark,
-    primaryContainer = Sage50,
-    onPrimaryContainer = Sage800,
-    secondary = Sage600,
-    onSecondary = TextOnDark,
-    secondaryContainer = Sage50,
-    onSecondaryContainer = Sage800,
-    tertiary = Sand,
-    onTertiary = TextOnDark,
-    background = Canvas,
-    onBackground = TextPrimaryDs,
-    surface = Surface,
-    onSurface = TextPrimaryDs,
-    surfaceVariant = Sage50,
-    onSurfaceVariant = TextSecondaryDs,
-    surfaceContainer = Surface,
-    surfaceContainerHigh = Surface,
-    surfaceContainerLow = Canvas,
-    outline = Border,
-    outlineVariant = Border,
-    error = Color(0xFFB3261E),
-)
+/** Color scheme Material 3 dari palet desain, agar komponen M3 bawaan ikut gaya BuildCraft. */
+private fun DsPalette.toColorScheme(): ColorScheme {
+    val base = if (isDark) darkColorScheme() else lightColorScheme()
+    return base.copy(
+        primary = forest,
+        onPrimary = textOnDark,
+        primaryContainer = sage50,
+        onPrimaryContainer = sage800,
+        secondary = sage600,
+        onSecondary = textOnDark,
+        secondaryContainer = sage50,
+        onSecondaryContainer = sage800,
+        tertiary = sand,
+        onTertiary = textOnDark,
+        background = canvas,
+        onBackground = textPrimary,
+        surface = surface,
+        onSurface = textPrimary,
+        surfaceVariant = sage50,
+        onSurfaceVariant = textSecondary,
+        surfaceContainerLowest = surface,
+        surfaceContainerLow = canvas,
+        surfaceContainer = surface,
+        surfaceContainerHigh = surface,
+        surfaceContainerHighest = sage50,
+        outline = border,
+        outlineVariant = border,
+        error = danger,
+    )
+}
 
 private val BuildCraftShapes = Shapes(
     extraSmall = RoundedCornerShape(Radius.sm),
@@ -40,20 +55,38 @@ private val BuildCraftShapes = Shapes(
     extraLarge = RoundedCornerShape(Radius.xl),
 )
 
+/** Tema gelap aktif untuk pengaturan [mode]. */
+@Composable
+fun ThemeMode.isDark(): Boolean = when (this) {
+    ThemeMode.SYSTEM -> isSystemInDarkTheme()
+    ThemeMode.LIGHT -> false
+    ThemeMode.DARK -> true
+}
+
 /**
- * Tema BuildCraft AR (Figma): latar canvas sage terang, aksi hijau "forest".
- * Parameter [darkTheme] dipertahankan untuk kompatibilitas pemanggil lama, tetapi desain
- * Figma hanya mendefinisikan mode terang.
+ * Tema BuildCraft AR (Figma): canvas sage, aksi hijau "forest". Fase 7: mode gelap & warna
+ * dinamis (Android 12+, opsional di Akun › Tampilan); default mengikuti sistem dengan palet merek.
  */
 @Composable
 fun BuildCraftARTheme(
-    @Suppress("UNUSED_PARAMETER") darkTheme: Boolean = false,
+    darkTheme: Boolean = isSystemInDarkTheme(),
+    dynamicColor: Boolean = false,
     content: @Composable () -> Unit
 ) {
-    MaterialTheme(
-        colorScheme = BuildCraftColorScheme,
-        typography = Typography,
-        shapes = BuildCraftShapes,
-        content = content
-    )
+    val context = LocalContext.current
+    val useDynamic = dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    val palette = remember(darkTheme, useDynamic) {
+        if (useDynamic) {
+            val scheme = if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+            dynamicPalette(scheme, darkTheme)
+        } else if (darkTheme) DarkPalette else LightPalette
+    }
+    CompositionLocalProvider(LocalDsPalette provides palette) {
+        MaterialTheme(
+            colorScheme = remember(palette) { palette.toColorScheme() },
+            typography = Typography,
+            shapes = BuildCraftShapes,
+            content = content
+        )
+    }
 }

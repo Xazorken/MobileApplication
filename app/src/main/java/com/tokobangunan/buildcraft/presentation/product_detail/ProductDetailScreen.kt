@@ -1,5 +1,14 @@
 package com.tokobangunan.buildcraft.presentation.product_detail
 
+import com.tokobangunan.buildcraft.presentation.theme.ForestInk
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import com.tokobangunan.buildcraft.presentation.stores.distanceLabel
+import com.tokobangunan.buildcraft.presentation.stores.PurchaseLinksSection
+import com.tokobangunan.buildcraft.data.store.PlacesStoreRepository
+import com.tokobangunan.buildcraft.domain.store.StoreStock
+import com.tokobangunan.buildcraft.domain.store.PurchaseLinkBuilder
+import com.tokobangunan.buildcraft.domain.store.NearbyStore
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -61,9 +70,6 @@ import com.tokobangunan.buildcraft.presentation.components.fullName
 import com.tokobangunan.buildcraft.presentation.components.priceLabel
 import com.tokobangunan.buildcraft.presentation.components.parseHexColor
 import com.tokobangunan.buildcraft.presentation.components.typeLabel
-import com.tokobangunan.buildcraft.presentation.stores.Store
-import com.tokobangunan.buildcraft.presentation.stores.StoreData
-import com.tokobangunan.buildcraft.presentation.stores.StoreStock
 import com.tokobangunan.buildcraft.presentation.theme.AppText
 import com.tokobangunan.buildcraft.presentation.theme.Canvas
 import com.tokobangunan.buildcraft.presentation.theme.Forest
@@ -93,11 +99,19 @@ fun ProductDetailScreen(
     onBack: () -> Unit,
     onTryInAR: (FurnitureItem) -> Unit,
     onOpenStores: () -> Unit,
+    /** Fase 6: toko nyata terdekat (Places) untuk "Tersedia di toko" & urutan link beli. */
+    nearbyStores: List<NearbyStore> = emptyList(),
+    /** Minta pencarian toko furnitur di latar (hanya bila izin lokasi & API key ada). */
+    onNeedStores: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
     var isFavorite by rememberSaveable(furniture.id) { mutableStateOf(false) }
-    val stores = StoreData.storesSelling(StoreStock.PERABOTAN)
+    val stores = nearbyStores.filter { StoreStock.PERABOTAN in it.stock }
+    val purchaseLinks = remember(furniture.id, nearbyStores) {
+        PurchaseLinkBuilder.rank(PurchaseLinkBuilder.forFurniture(furniture), nearbyStores)
+    }
+    LaunchedEffect(furniture.id) { onNeedStores() }
 
     // Edge-to-edge (targetSdk 37): PriceBar kini berada di atas navigation bar.
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
@@ -140,14 +154,17 @@ fun ProductDetailScreen(
 
             SpecChips(furniture)
 
-            SourceAndLink(
-                furniture = furniture,
-                onOpenProduct = { url -> runCatching { uriHandler.openUri(url) } }
+            SourceAndLink(furniture = furniture)
+
+            PurchaseLinksSection(
+                links = purchaseLinks,
+                hasNearbyData = nearbyStores.any { it.chain != null },
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp)
             )
 
             NearbyStores(
                 stores = stores,
-                onStoreClick = { Intents.openMapsSearch(context, it.name) },
+                onStoreClick = { Intents.openRoute(context, it.location.latitude, it.location.longitude, it.id) },
                 onSeeAll = onOpenStores
             )
         }
@@ -189,10 +206,10 @@ private fun HeroSection(furniture: FurnitureItem) {
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(AppIcons.Cube, contentDescription = null, tint = Forest, modifier = Modifier.size(14.dp))
+            Icon(AppIcons.Cube, contentDescription = null, tint = ForestInk, modifier = Modifier.size(14.dp))
             Text(
                 if (furniture.modelAsset != null) "Model 3D tersedia" else "Model 3D belum tersedia",
-                style = AppText.Caption, color = Forest
+                style = AppText.Caption, color = ForestInk
             )
         }
         // Foto latar adalah ilustrasi ruangan Figma, bukan foto produk ini.
@@ -281,7 +298,7 @@ private fun SpecChips(furniture: FurnitureItem) {
 
 /** Sumber aset + lisensi, dan tautan ke halaman produk resmi (bukan klaim stok toko lokal). */
 @Composable
-private fun SourceAndLink(furniture: FurnitureItem, onOpenProduct: (String) -> Unit) {
+private fun SourceAndLink(furniture: FurnitureItem) {
     val source = AssetSources.byKey(furniture.assetSource)
     Column(
         modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp),
@@ -297,20 +314,7 @@ private fun SourceAndLink(furniture: FurnitureItem, onOpenProduct: (String) -> U
                 color = TextSecondaryDs
             )
         }
-        furniture.productUrl?.let { url ->
-            val host = runCatching { java.net.URI(url).host?.removePrefix("www.") }.getOrNull() ?: url
-            Row(
-                modifier = Modifier
-                    .heightIn(min = 48.dp)
-                    .clip(Radius.Pill)
-                    .clickable(role = Role.Button, onClickLabel = "Buka halaman produk resmi") { onOpenProduct(url) },
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text("Lihat produk asli di $host", style = AppText.LabelM, color = Forest)
-                Icon(AppIcons.External, contentDescription = null, tint = Forest, modifier = Modifier.size(14.dp))
-            }
-        }
+        // Halaman produk resmi kini link pertama di PurchaseLinksSection (Fase 6).
     }
 }
 
@@ -330,7 +334,7 @@ private fun SpecChip(icon: ImageVector, text: String) {
 }
 
 @Composable
-private fun NearbyStores(stores: List<Store>, onStoreClick: (Store) -> Unit, onSeeAll: () -> Unit) {
+private fun NearbyStores(stores: List<NearbyStore>, onStoreClick: (NearbyStore) -> Unit, onSeeAll: () -> Unit) {
     Column(
         modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -345,7 +349,8 @@ private fun NearbyStores(stores: List<Store>, onStoreClick: (Store) -> Unit, onS
         ) {
             Icon(AppIcons.MapPin, contentDescription = null, tint = TextPrimaryDs, modifier = Modifier.size(14.dp))
             Text(
-                "Tersedia di ${stores.size} toko terdekat",
+                if (stores.isEmpty()) "Cari toko furnitur terdekat"
+                else "${stores.size} toko furnitur dalam radius ${(PlacesStoreRepository.SEARCH_RADIUS_M / 1000).toInt()} km",
                 style = AppText.LabelM,
                 color = TextPrimaryDs
             )
@@ -359,7 +364,7 @@ private fun NearbyStores(stores: List<Store>, onStoreClick: (Store) -> Unit, onS
                         .heightIn(min = 48.dp)
                         .clip(RoundedCornerShape(Radius.lg))
                         .background(Surface)
-                        .clickable(role = Role.Button) { onStoreClick(store) }
+                        .clickable(role = Role.Button, onClickLabel = "Rute ke ${store.name}") { onStoreClick(store) }
                         .padding(start = 12.dp, end = 10.dp, top = 10.dp, bottom = 10.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
@@ -367,11 +372,11 @@ private fun NearbyStores(stores: List<Store>, onStoreClick: (Store) -> Unit, onS
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                         Text(store.name, style = AppText.Caption, color = TextPrimaryDs, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(
-                            String.format(Locale("in", "ID"), "%.1f km", store.distanceKm),
+                            distanceLabel(store.distanceM),
                             style = AppText.Caption, color = TextSecondaryDs
                         )
                     }
-                    Icon(AppIcons.External, contentDescription = "Buka di peta", tint = TextPrimaryDs, modifier = Modifier.size(14.dp))
+                    Icon(AppIcons.Navigation, contentDescription = null, tint = TextPrimaryDs, modifier = Modifier.size(14.dp))
                 }
             }
         }

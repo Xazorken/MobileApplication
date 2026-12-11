@@ -1,5 +1,23 @@
 package com.tokobangunan.buildcraft.presentation.catalog
 
+import com.tokobangunan.buildcraft.presentation.theme.TextOnDark
+import com.tokobangunan.buildcraft.presentation.theme.TextSecondaryDs
+import com.tokobangunan.buildcraft.presentation.theme.TextPrimaryDs
+import com.tokobangunan.buildcraft.presentation.theme.Border
+import com.tokobangunan.buildcraft.presentation.theme.Surface as SurfaceColor
+import com.tokobangunan.buildcraft.presentation.theme.Canvas
+import com.tokobangunan.buildcraft.presentation.theme.Success
+import com.tokobangunan.buildcraft.presentation.theme.Sage800
+import com.tokobangunan.buildcraft.presentation.theme.ForestInk
+import com.tokobangunan.buildcraft.presentation.theme.Forest
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.material.icons.outlined.ShoppingBag
+import com.tokobangunan.buildcraft.presentation.stores.PurchaseLinksSheet
+import com.tokobangunan.buildcraft.domain.store.StoreKind
+import com.tokobangunan.buildcraft.domain.store.PurchaseLinkBuilder
+import com.tokobangunan.buildcraft.domain.store.NearbyStore
 import com.tokobangunan.buildcraft.presentation.components.priceLabel
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -75,16 +93,30 @@ fun CatalogScreen(
     viewModel: CatalogViewModel,
     onOpenAR: (Product) -> Unit,
     onOpenEstimator: (Product) -> Unit,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    /** Fase 6: link beli diurutkan dari toko terdekat (hasil Places terakhir). */
+    nearbyStores: List<NearbyStore> = emptyList(),
+    onNeedStores: (StoreKind) -> Unit = {},
+    onOpenStores: () -> Unit = {},
 ) {
+    var buyProduct by remember { mutableStateOf<Product?>(null) }
+    buyProduct?.let { product ->
+        PurchaseLinksSheet(
+            productName = product.name,
+            links = PurchaseLinkBuilder.rank(PurchaseLinkBuilder.forProduct(product), nearbyStores),
+            hasNearbyData = nearbyStores.any { it.chain != null },
+            onOpenStores = onOpenStores,
+            onDismiss = { buyProduct = null },
+        )
+    }
     val products by viewModel.products.collectAsState()
     val searchQuery by viewModel.searchQuery.collectAsState()
     val selectedCategory by viewModel.selectedCategory.collectAsState()
     val selectedRoom by viewModel.selectedRoom.collectAsState()
 
     val currencyFormatter = NumberFormat.getCurrencyInstance(Locale("id", "ID"))
-    val darkHeaderBg = Color(0xFF1E222B)
-    val accentOrange = Color(0xFFFA5A2A)
+    val darkHeaderBg = Canvas
+    val accentOrange = Forest
 
     LazyColumn(
         modifier = Modifier
@@ -120,7 +152,7 @@ fun CatalogScreen(
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                                 contentDescription = "Kembali ke Beranda",
-                                tint = Color.White
+                                tint = TextPrimaryDs
                             )
                         }
 
@@ -129,12 +161,12 @@ fun CatalogScreen(
                                 text = "Katalog Material",
                                 fontSize = 20.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = Color.White
+                                color = TextPrimaryDs
                             )
                             Text(
                                 text = "${products.size} pilihan material & perabotan",
                                 fontSize = 12.sp,
-                                color = Color(0xFF94A3B8)
+                                color = TextSecondaryDs
                             )
                         }
                     }
@@ -147,7 +179,7 @@ fun CatalogScreen(
                     ) {
                         Text(
                             text = "Siap AR",
-                            color = accentOrange,
+                            color = ForestInk,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold
                         )
@@ -163,7 +195,7 @@ fun CatalogScreen(
                     placeholder = {
                         Text(
                             text = "Cari keramik, cat tembok, semen...",
-                            color = Color(0xFF94A3B8),
+                            color = TextSecondaryDs,
                             fontSize = 14.sp
                         )
                     },
@@ -171,7 +203,7 @@ fun CatalogScreen(
                         Icon(
                             imageVector = Icons.Default.Search,
                             contentDescription = "Cari",
-                            tint = Color(0xFF64748B)
+                            tint = TextSecondaryDs
                         )
                     },
                     trailingIcon = {
@@ -180,7 +212,7 @@ fun CatalogScreen(
                                 Icon(
                                     imageVector = Icons.Default.Clear,
                                     contentDescription = "Hapus",
-                                    tint = Color(0xFF64748B)
+                                    tint = TextSecondaryDs
                                 )
                             }
                         }
@@ -188,10 +220,10 @@ fun CatalogScreen(
                     singleLine = true,
                     shape = RoundedCornerShape(30.dp),
                     colors = TextFieldDefaults.colors(
-                        focusedContainerColor = Color.White,
-                        unfocusedContainerColor = Color.White,
-                        focusedTextColor = Color(0xFF0F172A),
-                        unfocusedTextColor = Color(0xFF0F172A),
+                        focusedContainerColor = SurfaceColor,
+                        unfocusedContainerColor = SurfaceColor,
+                        focusedTextColor = TextPrimaryDs,
+                        unfocusedTextColor = TextPrimaryDs,
                         focusedIndicatorColor = Color.Transparent,
                         unfocusedIndicatorColor = Color.Transparent
                     ),
@@ -215,11 +247,11 @@ fun CatalogScreen(
                         label = { Text("Semua", fontSize = 12.sp) },
                         colors = FilterChipDefaults.filterChipColors(
                             selectedContainerColor = accentOrange,
-                            selectedLabelColor = Color.White,
-                            containerColor = Color(0xFF262C38),
-                            labelColor = Color(0xFFCBD5E1)
+                            selectedLabelColor = TextOnDark,
+                            containerColor = SurfaceColor,
+                            labelColor = TextPrimaryDs
                         ),
-                        border = BorderStroke(1.dp, if (selectedCategory == null) accentOrange else Color(0xFF38414E))
+                        border = BorderStroke(1.dp, if (selectedCategory == null) accentOrange else Border)
                     )
 
                     Category.entries.forEach { cat ->
@@ -230,11 +262,11 @@ fun CatalogScreen(
                             label = { Text(cat.displayName, fontSize = 12.sp) },
                             colors = FilterChipDefaults.filterChipColors(
                                 selectedContainerColor = accentOrange,
-                                selectedLabelColor = Color.White,
-                                containerColor = Color(0xFF262C38),
-                                labelColor = Color(0xFFCBD5E1)
+                                selectedLabelColor = TextOnDark,
+                                containerColor = SurfaceColor,
+                                labelColor = TextPrimaryDs
                             ),
-                            border = BorderStroke(1.dp, if (isSelected) accentOrange else Color(0xFF38414E))
+                            border = BorderStroke(1.dp, if (isSelected) accentOrange else Border)
                         )
                     }
                 }
@@ -255,12 +287,12 @@ fun CatalogScreen(
                             onClick = { viewModel.onRoomSelected(room) },
                             label = { Text(room.displayName, fontSize = 11.sp) },
                             colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = Color(0xFF0284C7),
-                                selectedLabelColor = Color.White,
-                                containerColor = Color(0xFF1B202B),
-                                labelColor = Color(0xFF94A3B8)
+                                selectedContainerColor = Forest,
+                                selectedLabelColor = TextOnDark,
+                                containerColor = SurfaceColor,
+                                labelColor = TextSecondaryDs
                             ),
-                            border = BorderStroke(1.dp, if (isSelected) Color(0xFF0284C7) else Color(0xFF2A313E))
+                            border = BorderStroke(1.dp, if (isSelected) Forest else Border)
                         )
                     }
                 }
@@ -273,7 +305,7 @@ fun CatalogScreen(
         item {
             Surface(
                 modifier = Modifier.fillMaxWidth(),
-                color = Color.White,
+                color = SurfaceColor,
                 shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
             ) {
                 Column(
@@ -290,7 +322,7 @@ fun CatalogScreen(
                         ) {
                             Text(
                                 text = "Tidak ada produk yang cocok dengan pencarian / filter ini.",
-                                color = Color(0xFF94A3B8),
+                                color = TextSecondaryDs,
                                 fontSize = 13.sp
                             )
                         }
@@ -301,7 +333,11 @@ fun CatalogScreen(
                                     product = product,
                                     formattedPrice = if (product.hasVerifiedPrice) currencyFormatter.format(product.price) else product.priceLabel(),
                                     onOpenAR = { onOpenAR(product) },
-                                    onOpenEstimator = { onOpenEstimator(product) }
+                                    onOpenEstimator = { onOpenEstimator(product) },
+                                    onBuy = {
+                                        buyProduct = product
+                                        onNeedStores(StoreKind.BAHAN)
+                                    }
                                 )
                             }
                         }
@@ -320,19 +356,20 @@ fun ProductCatalogCard(
     product: Product,
     formattedPrice: String,
     onOpenAR: () -> Unit,
-    onOpenEstimator: () -> Unit
+    onOpenEstimator: () -> Unit,
+    onBuy: () -> Unit = {},
 ) {
     val swatchColor = try {
         Color(android.graphics.Color.parseColor(product.colorHex))
     } catch (_: Exception) {
-        Color(0xFFE2E8F0)
+        Border
     }
 
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = Color.White),
-        border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+        colors = CardDefaults.cardColors(containerColor = SurfaceColor),
+        border = BorderStroke(1.dp, Border),
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
@@ -346,7 +383,7 @@ fun ProductCatalogCard(
                         .size(62.dp)
                         .clip(RoundedCornerShape(12.dp))
                         .background(swatchColor)
-                        .border(1.dp, Color(0xFFCBD5E1), RoundedCornerShape(12.dp))
+                        .border(1.dp, Border, RoundedCornerShape(12.dp))
                 ) {
                     // Badge hitam melingkar "AR" di pojok kanan bawah swatch
                     Box(
@@ -355,12 +392,12 @@ fun ProductCatalogCard(
                             .align(Alignment.BottomEnd)
                             .padding(bottom = 3.dp, end = 3.dp)
                             .clip(CircleShape)
-                            .background(Color(0xFF0F172A)),
+                            .background(Forest),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
                             text = "AR",
-                            color = Color.White,
+                            color = TextOnDark,
                             fontSize = 8.sp,
                             fontWeight = FontWeight.Bold
                         )
@@ -375,21 +412,21 @@ fun ProductCatalogCard(
                         text = product.name,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Bold,
-                        color = Color(0xFF0F172A),
+                        color = TextPrimaryDs,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
                         text = "${product.brand} • ${product.category.displayName}",
                         fontSize = 11.sp,
-                        color = Color(0xFF64748B)
+                        color = TextSecondaryDs
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
                         text = "$formattedPrice / ${product.unitLabel}",
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
-                        color = Color(0xFFFA5A2A)
+                        color = ForestInk
                     )
                 }
 
@@ -397,14 +434,14 @@ fun ProductCatalogCard(
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(8.dp))
-                        .background(Color(0xFFDCFCE7))
+                        .background(Success.copy(alpha = 0.15f))
                         .padding(horizontal = 8.dp, vertical = 3.dp)
                 ) {
                     Text(
                         text = if (product.stock > 0) "Stok: ${product.stock}" else "Stok: cek di toko",
                         fontSize = 10.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = Color(0xFF16A34A)
+                        color = Success
                     )
                 }
             }
@@ -415,7 +452,7 @@ fun ProductCatalogCard(
             Text(
                 text = product.description,
                 fontSize = 11.sp,
-                color = Color(0xFF475569),
+                color = TextSecondaryDs,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 lineHeight = 15.sp
@@ -431,7 +468,7 @@ fun ProductCatalogCard(
                 Button(
                     onClick = onOpenAR,
                     shape = RoundedCornerShape(10.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFA5A2A)),
+                    colors = ButtonDefaults.buttonColors(containerColor = Forest),
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                     modifier = Modifier.weight(1.2f)
                 ) {
@@ -439,21 +476,21 @@ fun ProductCatalogCard(
                         imageVector = Icons.Default.ViewInAr,
                         contentDescription = null,
                         modifier = Modifier.size(16.dp),
-                        tint = Color.White
+                        tint = TextOnDark
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
                         text = "Lihat di AR",
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
-                        color = Color.White
+                        color = TextOnDark
                     )
                 }
 
                 OutlinedButton(
                     onClick = onOpenEstimator,
                     shape = RoundedCornerShape(10.dp),
-                    border = BorderStroke(1.dp, Color(0xFF0284C7)),
+                    border = BorderStroke(1.dp, Sage800),
                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                     modifier = Modifier.weight(1f)
                 ) {
@@ -461,14 +498,37 @@ fun ProductCatalogCard(
                         imageVector = Icons.Default.Calculate,
                         contentDescription = null,
                         modifier = Modifier.size(16.dp),
-                        tint = Color(0xFF0284C7)
+                        tint = Sage800
                     )
                     Spacer(modifier = Modifier.width(4.dp))
                     Text(
                         text = "Hitung",
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = Color(0xFF0284C7)
+                        color = Sage800
+                    )
+                }
+
+                // Fase 6: link pembelian (produk resmi + toko terdekat)
+                OutlinedButton(
+                    onClick = onBuy,
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(1.dp, ForestInk),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                    modifier = Modifier.weight(0.9f)
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.ShoppingBag,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                        tint = ForestInk
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = "Beli",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = ForestInk
                     )
                 }
             }

@@ -100,8 +100,8 @@ internal fun fallbackNotice(reason: ArFallbackReason): ArNotice? = when (reason)
 /** Pemindaian dinding berlarut tanpa hasil; dinding polos sering tidak bisa dikenali ARCore. */
 internal val WallNotFoundNotice = ArNotice(
     title = "Dinding belum terdeteksi",
-    body = "Dinding putih polos tidak bisa dikenali kamera, dan lantai tidak perlu dipindai. Ketuk sekali " +
-        "di kaki dinding, dinding langsung terpasang.",
+    body = "Dinding putih polos sering tidak dikenali kamera, dan lantai tidak perlu dipindai. Ketuk dinding " +
+        "yang ingin dicat, dinding langsung terpasang (paling akurat tepat di kaki dinding).",
     primary = "Dinding manual",
     secondary = "Nanti",
 )
@@ -110,8 +110,9 @@ internal val ArCoreIntroNotice = ArNotice(
     title = "Mode AR aktif",
     body = "Ketuk dinding untuk mengecat seluruh dinding, ketuk lantai untuk memasang keramik (nat " +
         "lantai asli dibaca otomatis), atau taruh perabot 3D berukuran asli. Warna di layar tetap perkiraan.",
-    primary = "Mode klasik",
-    secondary = "Mengerti",
+    // Aksi utama = tutup kartu; pindah ke mode klasik hanya pilihan sekunder (tidak tertekan tanpa sengaja).
+    primary = "Mengerti",
+    secondary = "Mode klasik",
 )
 
 /** Kartu kaca gelap: judul, isi, sorotan opsional, dan maksimal dua aksi teks (≥ 48dp). */

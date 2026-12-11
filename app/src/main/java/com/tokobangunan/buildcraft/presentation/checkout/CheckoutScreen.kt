@@ -1,5 +1,14 @@
 package com.tokobangunan.buildcraft.presentation.checkout
 
+import com.tokobangunan.buildcraft.presentation.theme.TextOnDark
+import com.tokobangunan.buildcraft.presentation.theme.TextSecondaryDs
+import com.tokobangunan.buildcraft.presentation.theme.TextPrimaryDs
+import com.tokobangunan.buildcraft.presentation.theme.Border
+import com.tokobangunan.buildcraft.presentation.theme.Surface
+import com.tokobangunan.buildcraft.presentation.theme.Canvas
+import com.tokobangunan.buildcraft.presentation.theme.Success
+import com.tokobangunan.buildcraft.presentation.theme.ForestInk
+import com.tokobangunan.buildcraft.presentation.theme.Forest
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -47,10 +56,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tokobangunan.buildcraft.presentation.cart.CartViewModel
-import com.tokobangunan.buildcraft.presentation.theme.AmberPrimary
-import com.tokobangunan.buildcraft.presentation.theme.NavyBackground
-import com.tokobangunan.buildcraft.presentation.theme.SlateBorder
-import com.tokobangunan.buildcraft.presentation.theme.SlateCard
 import java.text.NumberFormat
 import java.util.Locale
 
@@ -72,7 +77,7 @@ fun CheckoutScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(NavyBackground)
+            .background(Canvas)
             // Edge-to-edge (targetSdk 37): jauhkan konten dari status bar, navigation bar, dan keyboard.
             .safeDrawingPadding()
             .verticalScroll(rememberScrollState())
@@ -80,7 +85,7 @@ fun CheckoutScreen(
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) {
-                Icon(Icons.Default.ArrowBack, contentDescription = "Kembali", tint = Color.White)
+                Icon(Icons.Default.ArrowBack, contentDescription = "Kembali", tint = TextPrimaryDs)
             }
             Spacer(modifier = Modifier.width(8.dp))
             Column {
@@ -88,12 +93,12 @@ fun CheckoutScreen(
                     text = "Alur Pickup Toko Bangunan",
                     fontSize = 20.sp,
                     fontWeight = FontWeight.Bold,
-                    color = Color.White
+                    color = TextPrimaryDs
                 )
                 Text(
                     text = "Konfirmasi pesanan dan pilih cabang untuk pengambilan barang",
                     fontSize = 11.sp,
-                    color = Color(0xFF94A3B8)
+                    color = TextSecondaryDs
                 )
             }
         }
@@ -104,13 +109,13 @@ fun CheckoutScreen(
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(16.dp),
-            colors = CardDefaults.cardColors(containerColor = SlateCard)
+            colors = CardDefaults.cardColors(containerColor = Surface)
         ) {
             Column(modifier = Modifier.padding(16.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.Storefront, contentDescription = null, tint = AmberPrimary)
+                    Icon(Icons.Default.Storefront, contentDescription = null, tint = ForestInk)
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("Pilih Cabang Toko Bangunan:", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+                    Text("Pilih Cabang Toko Bangunan:", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = TextPrimaryDs)
                 }
 
                 Spacer(modifier = Modifier.height(10.dp))
@@ -129,21 +134,21 @@ fun CheckoutScreen(
                             .fillMaxWidth(),
                         shape = RoundedCornerShape(10.dp),
                         colors = TextFieldDefaults.colors(
-                            focusedContainerColor = NavyBackground,
-                            unfocusedContainerColor = NavyBackground,
-                            focusedTextColor = Color.White,
-                            unfocusedTextColor = Color.White
+                            focusedContainerColor = Canvas,
+                            unfocusedContainerColor = Canvas,
+                            focusedTextColor = TextPrimaryDs,
+                            unfocusedTextColor = TextPrimaryDs
                         )
                     )
 
                     ExposedDropdownMenu(
                         expanded = expandedBranchDropdown,
                         onDismissRequest = { expandedBranchDropdown = false },
-                        modifier = Modifier.background(SlateCard)
+                        modifier = Modifier.background(Surface)
                     ) {
                         checkoutViewModel.storeBranches.forEach { branch ->
                             DropdownMenuItem(
-                                text = { Text(branch, color = Color.White, fontSize = 12.sp) },
+                                text = { Text(branch, color = TextPrimaryDs, fontSize = 12.sp) },
                                 onClick = {
                                     checkoutViewModel.selectBranch(branch)
                                     expandedBranchDropdown = false
@@ -161,10 +166,10 @@ fun CheckoutScreen(
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(16.dp),
-            colors = CardDefaults.cardColors(containerColor = SlateCard)
+            colors = CardDefaults.cardColors(containerColor = Surface)
         ) {
             Column(modifier = Modifier.padding(16.dp)) {
-                Text("Informasi Pengambil / Pemesan:", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = AmberPrimary)
+                Text("Informasi Pengambil / Pemesan:", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = ForestInk)
                 Spacer(modifier = Modifier.height(10.dp))
 
                 OutlinedTextField(
@@ -173,7 +178,7 @@ fun CheckoutScreen(
                     label = { Text("Nama Pemesan / Mandor") },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
-                    colors = TextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White)
+                    colors = TextFieldDefaults.colors(focusedTextColor = TextPrimaryDs, unfocusedTextColor = TextPrimaryDs)
                 )
 
                 Spacer(modifier = Modifier.height(8.dp))
@@ -184,7 +189,7 @@ fun CheckoutScreen(
                     label = { Text("No. WhatsApp / Telepon") },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
-                    colors = TextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White)
+                    colors = TextFieldDefaults.colors(focusedTextColor = TextPrimaryDs, unfocusedTextColor = TextPrimaryDs)
                 )
 
                 Spacer(modifier = Modifier.height(8.dp))
@@ -195,7 +200,7 @@ fun CheckoutScreen(
                     label = { Text("Perkiraan Jadwal Pengambilan") },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
-                    colors = TextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White)
+                    colors = TextFieldDefaults.colors(focusedTextColor = TextPrimaryDs, unfocusedTextColor = TextPrimaryDs)
                 )
 
                 Spacer(modifier = Modifier.height(8.dp))
@@ -205,7 +210,7 @@ fun CheckoutScreen(
                     onValueChange = { checkoutViewModel.onNotesChanged(it) },
                     label = { Text("Catatan Muat (misal: Bawa Pick-up / Truk)") },
                     modifier = Modifier.fillMaxWidth(),
-                    colors = TextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White)
+                    colors = TextFieldDefaults.colors(focusedTextColor = TextPrimaryDs, unfocusedTextColor = TextPrimaryDs)
                 )
             }
         }
@@ -216,10 +221,10 @@ fun CheckoutScreen(
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(16.dp),
-            colors = CardDefaults.cardColors(containerColor = SlateCard)
+            colors = CardDefaults.cardColors(containerColor = Surface)
         ) {
             Column(modifier = Modifier.padding(16.dp)) {
-                Text("Ringkasan Item Toko (${cartItems.size} produk):", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+                Text("Ringkasan Item Toko (${cartItems.size} produk):", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = TextPrimaryDs)
                 Spacer(modifier = Modifier.height(8.dp))
 
                 cartItems.forEach { item ->
@@ -229,13 +234,13 @@ fun CheckoutScreen(
                             .padding(vertical = 3.dp),
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text("${item.quantity}x ${item.productName}", fontSize = 12.sp, color = Color(0xFFCBD5E1), modifier = Modifier.weight(1f))
-                        Text(currencyFormatter.format(item.unitPrice * item.quantity), fontSize = 12.sp, color = Color.White, fontWeight = FontWeight.SemiBold)
+                        Text("${item.quantity}x ${item.productName}", fontSize = 12.sp, color = TextSecondaryDs, modifier = Modifier.weight(1f))
+                        Text(currencyFormatter.format(item.unitPrice * item.quantity), fontSize = 12.sp, color = TextPrimaryDs, fontWeight = FontWeight.SemiBold)
                     }
                 }
 
                 Spacer(modifier = Modifier.height(8.dp))
-                Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(SlateBorder))
+                Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(Border))
                 Spacer(modifier = Modifier.height(8.dp))
 
                 Row(
@@ -243,10 +248,10 @@ fun CheckoutScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("TOTAL TAGIHAN:", color = AmberPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                    Text("TOTAL TAGIHAN:", color = ForestInk, fontWeight = FontWeight.Bold, fontSize = 14.sp)
                     Text(
                         currencyFormatter.format(totalPrice),
-                        color = Color(0xFF06D6A0),
+                        color = Success,
                         fontWeight = FontWeight.ExtraBold,
                         fontSize = 18.sp
                     )
@@ -264,7 +269,7 @@ fun CheckoutScreen(
             },
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(12.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = AmberPrimary, contentColor = NavyBackground),
+            colors = ButtonDefaults.buttonColors(containerColor = Forest, contentColor = TextOnDark),
             enabled = cartItems.isNotEmpty()
         ) {
             Icon(Icons.Default.CheckCircle, contentDescription = null)

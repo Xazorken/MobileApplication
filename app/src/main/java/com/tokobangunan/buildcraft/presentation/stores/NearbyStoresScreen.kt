@@ -1,6 +1,12 @@
 package com.tokobangunan.buildcraft.presentation.stores
 
+import com.tokobangunan.buildcraft.presentation.theme.LightPalette
+import com.tokobangunan.buildcraft.presentation.theme.ForestInk
+import android.Manifest
 import android.widget.Toast
+import androidx.activity.compose.LocalActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -25,9 +31,11 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
@@ -47,17 +55,30 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.app.ActivityCompat
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.tokobangunan.buildcraft.data.store.PlacesStoreRepository
+import com.tokobangunan.buildcraft.domain.store.GeoMath
+import com.tokobangunan.buildcraft.domain.store.GeoPoint
+import com.tokobangunan.buildcraft.domain.store.NearbyStore
+import com.tokobangunan.buildcraft.domain.store.StoreHoursMath
+import com.tokobangunan.buildcraft.domain.store.StoreStock
 import com.tokobangunan.buildcraft.presentation.components.AppChip
 import com.tokobangunan.buildcraft.presentation.components.AppIconButton
 import com.tokobangunan.buildcraft.presentation.components.AppIcons
 import com.tokobangunan.buildcraft.presentation.components.AppTopBar
 import com.tokobangunan.buildcraft.presentation.components.IconButtonStyle
 import com.tokobangunan.buildcraft.presentation.components.Intents
+import com.tokobangunan.buildcraft.presentation.components.PillButtonStyle
+import com.tokobangunan.buildcraft.presentation.components.PrimaryButton
 import com.tokobangunan.buildcraft.presentation.components.StoreCard
 import com.tokobangunan.buildcraft.presentation.components.parseHexColor
 import com.tokobangunan.buildcraft.presentation.theme.AppText
@@ -67,49 +88,69 @@ import com.tokobangunan.buildcraft.presentation.theme.Sage50
 import com.tokobangunan.buildcraft.presentation.theme.Sage600
 import com.tokobangunan.buildcraft.presentation.theme.Sage800
 import com.tokobangunan.buildcraft.presentation.theme.Sand
+import com.tokobangunan.buildcraft.presentation.theme.Success
 import com.tokobangunan.buildcraft.presentation.theme.Surface
 import com.tokobangunan.buildcraft.presentation.theme.TextOnDark
 import com.tokobangunan.buildcraft.presentation.theme.TextPrimaryDs
 import com.tokobangunan.buildcraft.presentation.theme.TextSecondaryDs
 import kotlinx.coroutines.launch
 import java.util.Locale
-
-/** Filter chip Figma: Semua | Bahan Bangunan | Furnitur. */
-enum class StoreFilter(val label: String) {
-    SEMUA("Semua"), BAHAN("Bahan Bangunan"), FURNITUR("Furnitur");
-
-    fun matches(store: Store): Boolean = when (this) {
-        SEMUA -> true
-        BAHAN -> StoreStock.CAT in store.stock || StoreStock.KERAMIK in store.stock
-        FURNITUR -> StoreStock.PERABOTAN in store.stock
-    }
-}
+import java.util.TimeZone
 
 /** Item desain pengguna (dari proyek tersimpan / perabot AR) untuk baris "Untuk desainmu". */
 data class DesignItem(val label: String, val colorHex: String)
 
-private val idLocale = Locale("id", "ID")
+private val idLocale = Locale.forLanguageTag("id-ID")
+private val SEARCH_RADIUS_KM = (PlacesStoreRepository.SEARCH_RADIUS_M / 1000).toInt()
+private val LOCATION_PERMISSIONS = arrayOf(
+    Manifest.permission.ACCESS_FINE_LOCATION,
+    Manifest.permission.ACCESS_COARSE_LOCATION,
+)
 
 /**
- * Toko Terdekat — Figma 06 · Toko Terdekat.
- * Toko & lokasi adalah DATA CONTOH ([StoreData]); aksi Rute/Telepon/Beli Online membuka aplikasi sistem.
+ * Toko Terdekat — Figma 06 · Toko Terdekat, dengan data nyata (Fase 6): lokasi GPS
+ * (FusedLocationProvider) + toko dari Google Places (New). Tanpa izin lokasi atau API key, layar
+ * tetap bisa dipakai lewat pencarian di Google Maps.
  */
 @Composable
 fun NearbyStoresScreen(
+    viewModel: NearbyStoresViewModel,
     initialFilter: StoreFilter,
     designItems: List<DesignItem>,
     onBack: () -> Unit,
 ) {
     val context = LocalContext.current
-    var filter by rememberSaveable { mutableStateOf(initialFilter) }
-    var sortByRating by rememberSaveable { mutableStateOf(false) }
+    val activity = LocalActivity.current
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
+    var askedOnce by rememberSaveable { mutableStateOf(false) }
+    var permanentlyDenied by rememberSaveable { mutableStateOf(false) }
 
-    val stores = StoreData.stores
-        .filter(filter::matches)
-        .let { list -> if (sortByRating) list.sortedByDescending { it.rating } else list.sortedBy { it.distanceKm } }
-    val headerCount = if (designItems.isEmpty()) 3 else 4
+    LaunchedEffect(initialFilter) { viewModel.setFilter(initialFilter) }
+    // Izin bisa diberikan di Pengaturan lalu kembali ke layar ini.
+    LifecycleResumeEffect(Unit) {
+        viewModel.refreshPermission()
+        onPauseOrDispose { }
+    }
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { result ->
+        askedOnce = true
+        viewModel.refreshPermission()
+        // Ditolak & sistem tidak lagi menampilkan dialog → hanya bisa lewat Pengaturan.
+        permanentlyDenied = result.values.none { it } && activity != null &&
+            LOCATION_PERMISSIONS.none { ActivityCompat.shouldShowRequestPermissionRationale(activity, it) }
+    }
+
+    val here = (state.location as? LocationState.Fixed)?.point
+    val stores = state.visibleStores
+    val searchFallback = {
+        Intents.openMapsSearch(
+            context,
+            if (state.filter == StoreFilter.FURNITUR) "toko furnitur terdekat" else "toko bangunan terdekat"
+        )
+    }
 
     Column(
         Modifier
@@ -124,12 +165,12 @@ fun NearbyStoresScreen(
             actions = {
                 AppIconButton(
                     icon = AppIcons.Sliders,
-                    contentDescription = if (sortByRating) "Urutkan berdasarkan jarak" else "Urutkan berdasarkan rating",
+                    contentDescription = if (state.sortByRating) "Urutkan berdasarkan jarak" else "Urutkan berdasarkan rating",
                     onClick = {
-                        sortByRating = !sortByRating
+                        viewModel.toggleSort()
                         Toast.makeText(
                             context,
-                            if (sortByRating) "Diurutkan: rating tertinggi" else "Diurutkan: jarak terdekat",
+                            if (!state.sortByRating) "Diurutkan: rating tertinggi" else "Diurutkan: jarak terdekat",
                             Toast.LENGTH_SHORT
                         ).show()
                     },
@@ -145,62 +186,193 @@ fun NearbyStoresScreen(
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            item(key = "location") { LocationCard() }
-            item(key = "map") {
-                StoreMap(
-                    stores = stores.filter { it.distanceKm <= StoreData.radiusKm },
-                    onPinClick = { store ->
-                        val idx = stores.indexOf(store)
-                        if (idx >= 0) scope.launch { listState.animateScrollToItem(headerCount + idx) }
-                    }
-                )
+            item(key = "location") { LocationCard(state.location, state.address) }
+
+            when (state.location) {
+                LocationState.NoPermission -> item(key = "permission") {
+                    NoticeCard(
+                        title = "Izinkan lokasi untuk toko terdekat",
+                        body = "Lokasi dipakai untuk mencari toko bangunan & furnitur di sekitarmu lewat Google " +
+                            "Maps, menghitung jarak, dan mengurutkan link beli. Lokasi tidak disimpan. Tanpa izin, " +
+                            "kamu tetap bisa mencari toko langsung di Google Maps.",
+                        primary = if (permanentlyDenied) "Buka Pengaturan" else "Izinkan lokasi",
+                        onPrimary = {
+                            if (permanentlyDenied) Intents.openAppSettings(context)
+                            else permissionLauncher.launch(LOCATION_PERMISSIONS)
+                        },
+                        secondary = "Cari di Google Maps",
+                        onSecondary = searchFallback,
+                        footnote = if (askedOnce && permanentlyDenied)
+                            "Izin lokasi ditolak. Aktifkan di Pengaturan › Izin › Lokasi." else null,
+                    )
+                }
+                LocationState.Unavailable -> item(key = "no-fix") {
+                    NoticeCard(
+                        title = "Lokasi belum didapat",
+                        body = "Pastikan Lokasi (GPS) di panel cepat aktif. Di dalam gedung, lokasi bisa butuh " +
+                            "waktu lebih lama.",
+                        primary = "Cari di Google Maps",
+                        onPrimary = searchFallback,
+                    )
+                }
+                else -> Unit
             }
+
+            if (!state.placesConfigured && state.location !is LocationState.NoPermission) {
+                item(key = "no-key") {
+                    NoticeCard(
+                        title = "Pencarian toko belum diaktifkan",
+                        body = "Kunci API Google Places belum diatur di build ini (secrets.properties › " +
+                            "PLACES_API_KEY). Sementara itu, cari toko langsung di Google Maps.",
+                        primary = "Cari di Google Maps",
+                        onPrimary = searchFallback,
+                    )
+                }
+            }
+
+            if (here != null && state.placesConfigured) {
+                item(key = "map") {
+                    StoreMap(
+                        here = here,
+                        stores = stores.filter { it.distanceM <= PlacesStoreRepository.SEARCH_RADIUS_M },
+                        onPinClick = { store ->
+                            val idx = stores.indexOf(store)
+                            if (idx >= 0) scope.launch { listState.animateScrollToItem(listState.layoutInfo.totalItemsCount - stores.size - 2 + idx) }
+                        }
+                    )
+                }
+            }
+
             item(key = "filters") {
                 Row(
                     Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     StoreFilter.entries.forEach { f ->
-                        AppChip(label = f.label, selected = filter == f, onClick = { filter = f })
+                        AppChip(label = f.label, selected = state.filter == f, onClick = { viewModel.setFilter(f) })
                     }
                 }
             }
             if (designItems.isNotEmpty()) {
                 item(key = "design") { DesignRow(designItems) }
             }
-            if (stores.isEmpty()) {
-                item(key = "empty") {
-                    Text(
-                        "Belum ada toko untuk kategori ini di sekitarmu",
-                        style = AppText.BodyS, color = TextSecondaryDs,
-                        modifier = Modifier.padding(vertical = 24.dp)
+
+            when (val list = state.stores) {
+                StoreListState.Loading -> item(key = "loading") {
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 20.dp)
+                            .semantics { liveRegion = LiveRegionMode.Polite },
+                        horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        CircularProgressIndicator(Modifier.size(20.dp), color = ForestInk, strokeWidth = 2.dp)
+                        Text("Mencari toko terdekat…", style = AppText.BodyS, color = TextSecondaryDs)
+                    }
+                }
+                is StoreListState.Failed -> item(key = "error") {
+                    NoticeCard(
+                        title = "Toko belum bisa dimuat",
+                        body = list.message,
+                        primary = "Coba lagi",
+                        onPrimary = viewModel::retry,
+                        secondary = "Cari di Google Maps",
+                        onSecondary = searchFallback,
                     )
                 }
+                is StoreListState.Loaded -> if (stores.isEmpty()) {
+                    item(key = "empty") {
+                        Text(
+                            "Belum ada toko untuk kategori ini dalam radius $SEARCH_RADIUS_KM km.",
+                            style = AppText.BodyS, color = TextSecondaryDs,
+                            modifier = Modifier.padding(vertical = 24.dp)
+                        )
+                    }
+                }
+                StoreListState.Idle -> Unit
             }
+
             items(stores, key = { it.id }) { store ->
                 StoreCard(
                     store = store.name,
-                    meta = "${String.format(idLocale, "%.1f", store.distanceKm)} km • Buka hingga ${store.openUntil}",
-                    rating = String.format(idLocale, "%.1f", store.rating),
-                    onRoute = { Intents.openMapsSearch(context, store.name) },
-                    onCall = { Intents.dial(context, store.phone) },
-                    onBuyOnline = { Intents.openUrl(context, store.onlineUrl) },
-                    modifier = Modifier.fillMaxWidth()
+                    meta = storeMeta(store),
+                    rating = store.rating?.let { r ->
+                        String.format(idLocale, "%.1f", r) + (store.ratingCount?.let { " ($it)" } ?: "")
+                    } ?: "–",
+                    onRoute = {
+                        Intents.openRoute(context, store.location.latitude, store.location.longitude, store.id)
+                    },
+                    onCall = {
+                        val phone = store.phone
+                        if (phone != null) Intents.dial(context, phone)
+                        else Toast.makeText(context, "Nomor telepon toko tidak tersedia", Toast.LENGTH_SHORT).show()
+                    },
+                    onBuyOnline = {
+                        val url = store.websiteUrl
+                        if (url != null) Intents.openInCustomTab(context, url)
+                        else Toast.makeText(context, "Situs toko tidak tersedia", Toast.LENGTH_SHORT).show()
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    extraContent = store.address?.let { address ->
+                        {
+                            Text(
+                                address, style = AppText.Caption, color = TextSecondaryDs,
+                                maxLines = 2, overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    },
                 )
+            }
+
+            if (stores.isNotEmpty()) {
+                item(key = "attribution") {
+                    // Atribusi wajib untuk data Places yang tampil tanpa peta Google.
+                    Text(
+                        "Data toko: Google Maps",
+                        style = AppText.Caption,
+                        color = TextSecondaryDs,
+                        modifier = Modifier.padding(top = 4.dp)
+                    )
+                }
             }
             item(key = "bottom") { Box(Modifier.navigationBarsPadding()) }
         }
     }
 }
 
+/** "1,2 km • Buka hingga 21.00" — jam buka hanya bila Places mengirimnya. */
+private fun storeMeta(store: NearbyStore): String {
+    val distance = if (store.distanceM < 1000) "${store.distanceM.toInt()} m"
+    else String.format(idLocale, "%.1f km", store.distanceM / 1000)
+    val now = System.currentTimeMillis()
+    val offset = store.utcOffsetMinutes ?: (TimeZone.getDefault().getOffset(now) / 60_000)
+    val (day, minute) = StoreHoursMath.localDayMinute(now, offset)
+    val hours = StoreHoursMath.label(StoreHoursMath.status(store.openingPeriods, day, minute))
+    return listOfNotNull(distance, hours).joinToString(" • ")
+}
+
+/** Label pin: nama jaringan (IKEA, Mitra10, …) atau kata pertama nama toko. */
+private fun NearbyStore.shortName(): String =
+    chain?.displayName ?: name.split(" ").take(2).joinToString(" ").take(14)
+
 @Composable
-private fun LocationCard() {
+private fun LocationCard(location: LocationState, address: String?) {
+    val (text, live) = when (location) {
+        LocationState.NoPermission -> "Izin lokasi belum diberikan" to false
+        LocationState.Searching -> "Mencari lokasimu…" to false
+        LocationState.Unavailable -> "Lokasi belum tersedia" to false
+        is LocationState.Fixed -> (address ?: String.format(
+            idLocale, "%.5f, %.5f", location.point.latitude, location.point.longitude
+        )) to true
+    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(18.dp))
             .background(Surface)
-            .padding(12.dp),
+            .padding(12.dp)
+            .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -212,37 +384,85 @@ private fun LocationCard() {
         }
         Column(Modifier.weight(1f)) {
             Text("Lokasimu sekarang", style = AppText.Caption, color = TextSecondaryDs)
-            Text(StoreData.currentAddress, style = AppText.LabelM, color = TextPrimaryDs, maxLines = 1)
+            Text(text, style = AppText.LabelM, color = TextPrimaryDs, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        // Lokasi belum dari GPS → ditandai "Contoh" (Figma: "Live")
-        Row(
-            modifier = Modifier
-                .clip(RoundedCornerShape(50))
-                .background(Sand.copy(alpha = 0.16f))
-                .padding(horizontal = 9.dp, vertical = 5.dp),
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(Modifier.size(7.dp).clip(CircleShape).background(Sand))
-            Text("Contoh", style = AppText.Caption, color = Sage800)
+        if (live) {
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(Success.copy(alpha = 0.12f))
+                    .padding(horizontal = 9.dp, vertical = 5.dp),
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(Modifier.size(7.dp).clip(CircleShape).background(Success))
+                Text("Live", style = AppText.Caption, color = Sage800)
+            }
         }
     }
 }
 
-/** Peta ilustrasi (Figma "Map", 328×196) digambar dengan Canvas + pin toko. */
+/** Kartu pemberitahuan (izin, lokasi, API key, error) dengan maksimal dua aksi ≥ 48dp. */
 @Composable
-private fun StoreMap(stores: List<Store>, onPinClick: (Store) -> Unit) {
+private fun NoticeCard(
+    title: String,
+    body: String,
+    primary: String,
+    onPrimary: () -> Unit,
+    secondary: String? = null,
+    onSecondary: () -> Unit = {},
+    footnote: String? = null,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .background(Surface)
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Text(title, style = AppText.TitleS, color = TextPrimaryDs)
+        Text(body, style = AppText.BodyS, color = TextSecondaryDs)
+        footnote?.let { Text(it, style = AppText.Caption, color = Sage800) }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            PrimaryButton(
+                label = primary, onClick = onPrimary, style = PillButtonStyle.Primary,
+                modifier = Modifier.weight(1f)
+            )
+            if (secondary != null) {
+                PrimaryButton(
+                    label = secondary, onClick = onSecondary, style = PillButtonStyle.Secondary,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Peta ilustrasi (Figma "Map", 328×196) dengan pin toko pada posisi NYATA relatif terhadap
+ * pengguna: lingkaran putus-putus = radius pencarian.
+ */
+@Composable
+private fun StoreMap(here: GeoPoint, stores: List<NearbyStore>, onPinClick: (NearbyStore) -> Unit) {
+    val radiusM = PlacesStoreRepository.SEARCH_RADIUS_M
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .aspectRatio(328f / 196f)
             .clip(RoundedCornerShape(24.dp))
             .background(Color(0xFFE8F0ED))
-            .semantics { contentDescription = "Peta toko dalam radius ${StoreData.radiusKm} km" }
+            .semantics { contentDescription = "Peta ${stores.size} toko dalam radius $SEARCH_RADIUS_KM km" }
     ) {
-        Canvas(Modifier.fillMaxSize()) { drawIllustratedMap() }
+        val forest = Forest
+        val ring = Sage600
+        Canvas(Modifier.fillMaxSize()) { drawIllustratedMap(forest, ring) }
 
-        // Pin toko pada posisi ternormalisasi (mapX, mapY), dijaga tetap di dalam peta
+        // Posisi pin: pusat peta (164, 98) = pengguna; radius 85 satuan peta = radius pencarian.
+        val positions = stores.map { store ->
+            val (east, north) = GeoMath.offsetMeters(here, store.location)
+            ((164f + (east / radiusM * 85).toFloat()) / 328f) to ((98f - (north / radiusM * 85).toFloat()) / 196f)
+        }
         Layout(
             modifier = Modifier.fillMaxSize(),
             content = { stores.forEach { StorePin(it, onClick = { onPinClick(it) }) } }
@@ -250,10 +470,10 @@ private fun StoreMap(stores: List<Store>, onPinClick: (Store) -> Unit) {
             val placeables = measurables.map { it.measure(constraints.copy(minWidth = 0, minHeight = 0)) }
             layout(constraints.maxWidth, constraints.maxHeight) {
                 placeables.forEachIndexed { i, p ->
-                    val s = stores[i]
-                    val x = (s.mapX * constraints.maxWidth - p.width / 2).toInt()
+                    val (nx, ny) = positions[i]
+                    val x = (nx * constraints.maxWidth - p.width / 2).toInt()
                         .coerceIn(0, (constraints.maxWidth - p.width).coerceAtLeast(0))
-                    val y = (s.mapY * constraints.maxHeight - p.height / 2).toInt()
+                    val y = (ny * constraints.maxHeight - p.height / 2).toInt()
                         .coerceIn(0, (constraints.maxHeight - p.height).coerceAtLeast(0))
                     p.place(x, y)
                 }
@@ -261,9 +481,9 @@ private fun StoreMap(stores: List<Store>, onPinClick: (Store) -> Unit) {
         }
 
         Text(
-            "Radius ${StoreData.radiusKm} km",
+            "Radius $SEARCH_RADIUS_KM km • ilustrasi",
             style = AppText.Caption,
-            color = Sage800,
+            color = LightPalette.sage800,
             modifier = Modifier
                 .align(Alignment.BottomStart)
                 .offset(x = 12.dp, y = (-12).dp)
@@ -274,7 +494,7 @@ private fun StoreMap(stores: List<Store>, onPinClick: (Store) -> Unit) {
     }
 }
 
-private fun DrawScope.drawIllustratedMap() {
+private fun DrawScope.drawIllustratedMap(forest: Color, ring: Color) {
     val s = size.width / 328f
     fun band(cx: Float, cy: Float, w: Float, h: Float, deg: Float, color: Color) {
         rotate(deg, pivot = Offset(cx * s, cy * s)) {
@@ -295,17 +515,17 @@ private fun DrawScope.drawIllustratedMap() {
     band(171.4f, 32.6f, 300f, 6f, -30f, Color.White)
     // Radius & posisi pengguna
     val center = Offset(164 * s, 98 * s)
-    drawCircle(Forest.copy(alpha = 0.05f), radius = 85 * s, center = center)
+    drawCircle(forest.copy(alpha = 0.05f), radius = 85 * s, center = center)
     drawCircle(
-        Sage600.copy(alpha = 0.8f), radius = 85 * s, center = center,
+        ring.copy(alpha = 0.8f), radius = 85 * s, center = center,
         style = Stroke(width = 1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f)))
     )
     drawCircle(Color.White, radius = 9 * s, center = center)
-    drawCircle(Forest, radius = 6.5f * s, center = center)
+    drawCircle(forest, radius = 6.5f * s, center = center)
 }
 
 @Composable
-private fun StorePin(store: Store, onClick: () -> Unit) {
+private fun StorePin(store: NearbyStore, onClick: () -> Unit) {
     val furnitureOnly = store.stock == setOf(StoreStock.PERABOTAN)
     Row(
         modifier = Modifier
@@ -323,7 +543,8 @@ private fun StorePin(store: Store, onClick: () -> Unit) {
                 contentDescription = null, tint = TextOnDark, modifier = Modifier.size(11.dp)
             )
         }
-        Text(store.shortName, style = AppText.Caption, color = TextPrimaryDs)
+        // Peta ilustrasi tetap terang di tema gelap → teks pin memakai warna palet terang.
+        Text(store.shortName(), style = AppText.Caption, color = LightPalette.textPrimary, maxLines = 1)
     }
 }
 

@@ -1,5 +1,11 @@
 package com.tokobangunan.buildcraft
 
+import com.tokobangunan.buildcraft.presentation.theme.isDark
+import com.tokobangunan.buildcraft.presentation.settings.SettingsViewModel
+import com.tokobangunan.buildcraft.data.settings.ThemeMode
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.runtime.getValue
+import com.tokobangunan.buildcraft.presentation.stores.NearbyStoresViewModel
 import android.Manifest
 import android.content.pm.PackageManager
 import android.graphics.Color
@@ -36,8 +42,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         // targetSdk 37: Android 15+ memaksa edge-to-edge, jadi diaktifkan eksplisit agar tampilan sama
-        // di semua versi Android. Desain Figma bertema terang → ikon status bar gelap secara default;
-        // layar berlatar gelap/kamera mengubahnya lewat AppNavigation.
+        // di semua versi Android. Ikon status bar terang/gelap diatur AppNavigation sesuai tema
+        // (Fase 7: mode gelap) dan layar kamera.
         enableEdgeToEdge(statusBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT))
         super.onCreate(savedInstanceState)
 
@@ -83,6 +89,18 @@ class MainActivity : ComponentActivity() {
                 CartViewModel(app.cartRepository) as T
         })[CartViewModel::class.java]
 
+        val storesViewModel = ViewModelProvider(this, object : ViewModelProvider.Factory {
+            @Suppress("UNCHECKED_CAST")
+            override fun <T : ViewModel> create(modelClass: Class<T>): T =
+                NearbyStoresViewModel(app.locationRepository, app.storeRepository) as T
+        })[NearbyStoresViewModel::class.java]
+
+        val settingsViewModel = ViewModelProvider(this, object : ViewModelProvider.Factory {
+            @Suppress("UNCHECKED_CAST")
+            override fun <T : ViewModel> create(modelClass: Class<T>): T =
+                SettingsViewModel(app.userPreferencesRepository) as T
+        })[SettingsViewModel::class.java]
+
         val checkoutViewModel = ViewModelProvider(this, object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T =
@@ -90,7 +108,13 @@ class MainActivity : ComponentActivity() {
         })[CheckoutViewModel::class.java]
 
         setContent {
-            BuildCraftARTheme {
+            val prefs by settingsViewModel.preferences.collectAsStateWithLifecycle()
+            // Sebelum DataStore terbaca: ikuti sistem dengan palet merek (tanpa kedip).
+            val themeMode = prefs?.themeMode ?: ThemeMode.SYSTEM
+            BuildCraftARTheme(
+                darkTheme = themeMode.isDark(),
+                dynamicColor = prefs?.dynamicColor == true,
+            ) {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
                     color = Canvas
@@ -102,7 +126,9 @@ class MainActivity : ComponentActivity() {
                         scannerViewModel = scannerViewModel,
                         projectViewModel = projectViewModel,
                         cartViewModel = cartViewModel,
-                        checkoutViewModel = checkoutViewModel
+                        checkoutViewModel = checkoutViewModel,
+                        storesViewModel = storesViewModel,
+                        settingsViewModel = settingsViewModel
                     )
                 }
             }

@@ -1,5 +1,6 @@
 package com.tokobangunan.buildcraft.presentation.home
 
+import com.tokobangunan.buildcraft.presentation.theme.ForestInk
 import android.widget.Toast
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.Image
@@ -266,7 +267,7 @@ private fun HeroTitle() {
         Text(
             text = "COBA DULU,\nBARU BELI",
             style = AppText.DisplayXL,
-            color = Forest,
+            color = ForestInk,
             textAlign = TextAlign.Center,
             modifier = Modifier.semantics { heading() }
         )

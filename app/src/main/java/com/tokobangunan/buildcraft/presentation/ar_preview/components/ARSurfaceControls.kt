@@ -19,6 +19,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -117,8 +119,29 @@ internal fun PaintArControls(
     showWallHeight: Boolean = false,
     wallHeightM: Float = 3f,
     onWallHeightChange: (Float) -> Unit = {},
+    realistic: Boolean = false,
+    onRealisticChange: ((Boolean) -> Unit)? = null,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (onRealisticChange != null) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(Modifier.weight(1f)) {
+                    Text("Cat realistis", style = AppText.LabelM, color = TextPrimaryDs)
+                    Text(
+                        if (realistic) "Cat mengikuti tepi dinding asli & bayangannya, seperti foto ruangan bercat."
+                        else "Mati: cat tampil sebagai bidang warna di atas dinding (mode lama).",
+                        style = AppText.Caption,
+                        color = TextSecondaryDs
+                    )
+                }
+                Switch(
+                    checked = realistic,
+                    onCheckedChange = onRealisticChange,
+                    colors = SwitchDefaults.colors(checkedTrackColor = Forest),
+                    modifier = Modifier.semantics { contentDescription = "Cat realistis" }
+                )
+            }
+        }
         Text(
             when {
                 paintedWalls == 0 -> "Ketuk dinding untuk mengecat seluruh dinding dengan warna terpilih."
@@ -130,7 +153,8 @@ internal fun PaintArControls(
         )
         if (showWallHeight) {
             Text(
-                "Cat menutup dinding dari lantai. Gerakkan kamera pelan menyusuri dinding sampai ke ujung-ujungnya " +
+                if (realistic) "Tinggi = batas atas cat dari lantai (mis. dinding booth ±2,5 m) & dasar hitungan luas."
+                else "Cat menutup dinding dari lantai. Gerakkan kamera pelan menyusuri dinding sampai ke ujung-ujungnya " +
                     "agar lebarnya terbaca.",
                 style = AppText.Caption,
                 color = TextSecondaryDs
@@ -162,16 +186,26 @@ internal fun PaintArControls(
             }
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("Opasitas", style = AppText.Caption, color = TextSecondaryDs)
-            Slider(
-                value = opacity,
-                onValueChange = onOpacityChange,
-                valueRange = 0.3f..1f,
-                colors = SliderDefaults.colors(thumbColor = Forest, activeTrackColor = Forest),
-                modifier = Modifier
-                    .weight(1f)
-                    .semantics { contentDescription = "Opasitas cat ${(opacity * 100).toInt()} persen" }
-            )
+            if (realistic) {
+                // Cat realistis selalu penuh (warna kartu cat); opasitas hanya untuk mode lama.
+                Text(
+                    "Tahan tombol untuk membandingkan dengan dinding asli.",
+                    style = AppText.Caption,
+                    color = TextSecondaryDs,
+                    modifier = Modifier.weight(1f)
+                )
+            } else {
+                Text("Opasitas", style = AppText.Caption, color = TextSecondaryDs)
+                Slider(
+                    value = opacity,
+                    onValueChange = onOpacityChange,
+                    valueRange = 0.3f..1f,
+                    colors = SliderDefaults.colors(thumbColor = Forest, activeTrackColor = Forest),
+                    modifier = Modifier
+                        .weight(1f)
+                        .semantics { contentDescription = "Opasitas cat ${(opacity * 100).toInt()} persen" }
+                )
+            }
             CompareHoldButton(onComparingChange = onComparingChange)
         }
         Text(PAINT_COLOUR_DISCLAIMER, style = AppText.Caption, color = TextSecondaryDs)

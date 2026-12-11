@@ -58,6 +58,34 @@ class SurfaceFinishMathTest {
         }
     }
 
+    @Test
+    fun `narrow detected wall is widened around the tap and keeps the detected span`() {
+        // Potongan 0,5 m, ketuk di tengahnya → 3 m berpusat di titik ketuk.
+        assertSpan(-1.25f, 1.75f, SurfaceFinishMath.ensureMinSpan(0f, 0.5f, 0.25f, 3f))
+        // Ketuk dekat ujung kanan potongan 2,9 m → tetap tepat 3 m dan memuat seluruh potongan.
+        assertSpan(0f, 3f, SurfaceFinishMath.ensureMinSpan(0f, 2.9f, 2.8f, 3f))
+        // Titik ketuk di luar rentang (sumbu plane bergeser) → rentang lama tetap tercakup.
+        assertSpan(0f, 3f, SurfaceFinishMath.ensureMinSpan(0f, 1f, 5f, 3f))
+        // Sudah cukup lebar → tidak berubah.
+        assertSpan(-2f, 4f, SurfaceFinishMath.ensureMinSpan(-2f, 4f, 0f, 3f))
+    }
+
+    @Test
+    fun `fallback floor patch is a square centred on the grid origin`() {
+        val square = SurfaceFinishMath.fallbackFloorSquare(2f)
+        assertEquals(8, square.size)
+        assertEquals(4f, SurfaceFinishMath.polygonArea(square), 1e-5f)
+        for (i in 0 until 4) {
+            assertEquals(1f, kotlin.math.abs(square[2 * i]), 0f)
+            assertEquals(1f, kotlin.math.abs(square[2 * i + 1]), 0f)
+        }
+    }
+
+    private fun assertSpan(lo: Float, hi: Float, actual: Pair<Float, Float>) {
+        assertEquals(lo, actual.first, 1e-5f)
+        assertEquals(hi, actual.second, 1e-5f)
+    }
+
     private fun FloatArray.reversedPairs(): FloatArray {
         val n = size / 2
         return FloatArray(size) { i -> this[2 * (n - 1 - i / 2) + i % 2] }
