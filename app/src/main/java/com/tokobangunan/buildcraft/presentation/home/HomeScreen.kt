@@ -265,7 +265,7 @@ private fun HeroTitle() {
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text(
-            text = "COBA DULU,\nBARU BELI",
+            text = "SPACIO",
             style = AppText.DisplayXL,
             color = ForestInk,
             textAlign = TextAlign.Center,

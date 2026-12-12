@@ -90,6 +90,21 @@ internal fun ARPaintPanel(
         .map { (_, variants) -> variants.firstOrNull { it.paintFinish == selectedFinish } ?: variants.first() }
         .filter { family == null || paintFamilyOf(it.colorHex) == family }
     val shownFinish = finishPreview ?: selectedFinish
+    // Deretan warna yang bisa digeser; tampil juga saat panel ciut agar warna bisa diganti langsung.
+    val swatchRow: @Composable () -> Unit = {
+        if (swatches.isEmpty()) {
+            Text("Belum ada cat untuk keluarga warna ini", style = AppText.BodyS, color = TextSecondaryDs)
+        } else {
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                swatches.forEach { p ->
+                    PaintSwatch(product = p, selected = p.colourKey == selected?.colourKey, onClick = { onSelect(p) })
+                }
+            }
+        }
+    }
 
     ARBottomSheet(
         expanded = expanded,
@@ -104,7 +119,8 @@ internal fun ARPaintPanel(
                 actionLabel = "Semua warna",
                 onAction = onSeeAll
             )
-        }
+        },
+        peek = swatchRow,
     ) {
         // Keluarga warna
         Row(
@@ -121,18 +137,7 @@ internal fun ARPaintPanel(
         }
 
         // Swatch warna
-        if (swatches.isEmpty()) {
-            Text("Belum ada cat untuk keluarga warna ini", style = AppText.BodyS, color = TextSecondaryDs)
-        } else {
-            Row(
-                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                swatches.forEach { p ->
-                    PaintSwatch(product = p, selected = p.colourKey == selected?.colourKey, onClick = { onSelect(p) })
-                }
-            }
-        }
+        swatchRow()
 
         // Finishing + harga
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {

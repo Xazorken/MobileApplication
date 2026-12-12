@@ -67,6 +67,8 @@ internal fun ARBottomSheet(
     onToggleExpanded: () -> Unit,
     header: @Composable () -> Unit,
     modifier: Modifier = Modifier,
+    /** Isi yang tetap tampil saat panel ciut (mis. deretan warna/keramik yang bisa digeser langsung). */
+    peek: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Column(
@@ -121,6 +123,8 @@ internal fun ARBottomSheet(
                 verticalArrangement = Arrangement.spacedBy(14.dp),
                 content = content
             )
+        } else {
+            peek?.invoke()
         }
     }
 }

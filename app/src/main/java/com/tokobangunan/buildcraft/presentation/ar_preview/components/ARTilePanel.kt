@@ -95,6 +95,22 @@ internal fun ARTilePanel(
         SurfaceFinishMath.supportsHerringbone(it.tileDimensionWidthCm ?: 0, it.tileDimensionLengthCm ?: 0)
     } ?: false
 
+    // Deretan keramik yang bisa digeser; tampil juga saat panel ciut agar keramik bisa diganti langsung.
+    val tileRow: @Composable () -> Unit = {
+        if (shown.isEmpty()) {
+            Text("Belum ada keramik dengan filter ini", style = AppText.BodyS, color = TextSecondaryDs)
+        } else {
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                shown.forEach { p ->
+                    TileCard(product = p, selected = p.id == selected?.id, onClick = { onSelect(p) })
+                }
+            }
+        }
+    }
+
     ARBottomSheet(
         expanded = expanded,
         onToggleExpanded = onToggleExpanded,
@@ -107,7 +123,8 @@ internal fun ARTilePanel(
                 actionLabel = "Katalog",
                 onAction = onOpenCatalog
             )
-        }
+        },
+        peek = tileRow,
     ) {
         // Filter: jenis + ukuran, lalu motif
         Row(
@@ -130,18 +147,7 @@ internal fun ARTilePanel(
             }
         }
 
-        if (shown.isEmpty()) {
-            Text("Belum ada keramik dengan filter ini", style = AppText.BodyS, color = TextSecondaryDs)
-        } else {
-            Row(
-                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                shown.forEach { p ->
-                    TileCard(product = p, selected = p.id == selected?.id, onClick = { onSelect(p) })
-                }
-            }
-        }
+        tileRow()
 
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             SegmentedPill(
